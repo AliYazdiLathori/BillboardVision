@@ -1,0 +1,133 @@
+[33mcommit e7cf6f84bc67f9b797ca6127797324371d23d85f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Thu Sep 24 11:23:25 2026 +0330
+
+    create billboard_geometry
+
+[33mcommit 53c29d2e7dadb7b969ef994ea2d42e9b54395f8a[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Sep 15 13:27:18 2026 +0330
+
+    changing camera_geometry to geometry
+
+[33mcommit 99c576a8f92b18fa1bcf5c32d8abc7825b673c8c[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Sep 15 13:17:15 2026 +0330
+
+    complete camera_geometry
+
+[33mcommit 0ecf066f535aa3a74d08a658a83999e796238cd9[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sun Aug 30 20:15:44 2026 +0330
+
+    removing the old version of video process
+
+[33mcommit d42d26c12ae66d8b58d994db9ed876c93fb2ae28[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sat Aug 29 19:59:18 2026 +0330
+
+    adding camera_billboard config
+
+[33mcommit b449fdd4d4494964a920c419388d2f8b23332ac0[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sat Aug 29 17:44:14 2026 +0330
+
+    adjust the video resolution to monitor size
+
+[33mcommit 48a848d077915b8fdc9375945d0d2cf54020038e[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 25 15:56:40 2026 +0330
+
+    debug pose estimate and video display
+
+[33mcommit 6874dcbf51fa2d3ecc457bde94fa5423adc27ca8[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 25 00:48:10 2026 +0330
+
+    add pose_visualizer to check body orientation
+
+[33mcommit 6456fafe6825561ca4de989ddd02c41f37cae432[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Fri Aug 21 21:18:47 2026 +0330
+
+    add body orientation and compelete pose estimate
+
+[33mcommit 7d2c010340494f39838ee0423ff956a4026bc88d[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 18 22:17:45 2026 +0330
+
+    working on pose estimate
+
+[33mcommit 421d1f2879ee441d9bf46cf54487559ccd553677[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sun Aug 16 20:09:42 2026 +0330
+
+    start to add YOLO pose
+
+[33mcommit 74f62180ee3db52732d7f579f976445a36c3d0a2[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sat Aug 15 23:28:36 2026 +0330
+
+    refactor: complete pipeline migration to new project structure
+
+[33mcommit 1fc14547ff7ec1aa35a970dbb0fe317c7eceb930[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Wed Aug 12 13:46:13 2026 +0330
+
+    change the video path in setting
+
+[33mcommit 936ab5c3eda701787a752fcb062ff3c4aaed4fa8[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Wed Aug 12 12:28:22 2026 +0330
+
+    refactor tracking for new src architecture
+
+[33mcommit b8b9988a4eafc8b5aac92d55c791b5c2f461fa6f[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 11 16:01:16 2026 +0330
+
+    remove resolution restrict from run_pipeline.py
+
+[33mcommit dc98c22f8706f3b24e40a7b15579af49ecc4fdc0[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 11 15:32:38 2026 +0330
+
+    clean the video_process.py
+
+[33mcommit 2565a8e951f878c954b10161ecec34d59a70d698[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Tue Aug 11 14:40:07 2026 +0330
+
+    clean run_pipeline.py and create csv_storage.py
+
+[33mcommit 17f91ce31ae1248677b17b621f5e6105145c7657[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Mon Aug 10 13:39:36 2026 +0330
+
+    creating init files and locate files
+
+[33mcommit 875fd96140c9d5017fcf68e905a9efdb06e6697d[m
+Author: AliYazdiLathori <Aliyazdilathari1381@gmail.com>
+Date:   Sun Aug 9 20:30:28 2026 +0330
+
+    Initial BillboardVision project structure
+
+[33mcommit 810564c9378d16e6bae3700d4b214e8cb35fd191[m
+Author: Ali Yazdi_La <80537856+AliYazdiLathori@users.noreply.github.com>
+Date:   Sun Jun 14 21:15:43 2026 +0330
+
+    complete the description
+
+[33mcommit 15ce2f4d4fefcf2d4475993e240c450be48089af[m
+Author: AliYa-PandGD <80537856+AliYa-PandGD@users.noreply.github.com>
+Date:   Tue Jun 9 10:44:19 2026 +0330
+
+    Enhance README with project details and objectives
+    
+    Added project description and objectives for HighViewDet.
+
+[33mcommit f0c31c825c0cc9168c17e31f66d1871f0570e02b[m
+Author: AliYa-PandGD <80537856+AliYa-PandGD@users.noreply.github.com>
+Date:   Tue Jun 9 10:23:57 2026 +0330
+
+    Initial commit

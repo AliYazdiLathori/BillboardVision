@@ -234,6 +234,13 @@ class CameraGeometry:
 
         return self._local_ray_to_pixel(local_ray)
 
+    def pixel_to_world_ray(self, px, py):
+        return self._R @ self._pixel_to_local_ray(px, py)
+
+    def world_to_pixel(self, X, Y, Z):
+        relative = np.array([X, Y, Z]) - self.camera_position
+        return self._local_ray_to_pixel(self._R.T @ relative)
+
 if __name__ == "__main__":
     # Minimal self-test / sanity check.
     # Run directly: python -m src.utils.camera_geometry
