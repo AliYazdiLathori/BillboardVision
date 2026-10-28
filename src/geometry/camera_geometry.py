@@ -241,6 +241,18 @@ class CameraGeometry:
         relative = np.array([X, Y, Z]) - self.camera_position
         return self._local_ray_to_pixel(self._R.T @ relative)
 
+    def pixel_to_plane(self, px, py, height):
+        d = self.pixel_to_world_ray(px, py)
+        if abs(d[1]) < 1e-12:
+            return None
+        t = (height - self.camera_position[1]) / d[1]
+        if t <= 0:
+            return None
+        p = self.camera_position + t * d
+        return (float(p[0]), float(p[2]))
+
+
+
 if __name__ == "__main__":
     # Minimal self-test / sanity check.
     # Run directly: python -m src.utils.camera_geometry
