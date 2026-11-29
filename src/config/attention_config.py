@@ -47,4 +47,25 @@ ATTENTION_CONFIG = {
     # fraction of the box height below the top of the box. Only used when the
     # feet are visible, because otherwise the box height is truncated.
     "HEAD_TOP_FRACTION": 0.065,
+
+    # ------------------------------------------------------------------
+    # Body check, from the shoulders  (src/analysis/shoulder_check.py)
+    # ------------------------------------------------------------------
+
+    # How many degrees beyond the billboard's nearest edge the torso may point
+    # and still count as consistent with looking at it. Generous on purpose:
+    # the head can turn independently of the torso, and the shoulder line is
+    # only a coarse measurement.
+    "BODY_TOLERANCE_DEG": 45.0,
+
+    # Keypoint confidence needed for both shoulders.
+    "SHOULDER_MIN_CONFIDENCE": 0.5,
+
+    # Shoulder keypoints closer than this (pixels) give no usable direction.
+    "SHOULDER_MIN_SEPARATION_PX": 6.0,
+
+    # Expected noise (pixels) of a shoulder keypoint. The reliability value is
+    # the share of measurements, with the four shoulder coordinates moved by
+    # this much, that give the same verdict. Replace with a measured value.
+    "SHOULDER_PIXEL_NOISE_PX": 3.0,
 }
