@@ -30,3 +30,6 @@ venv/
 # IDE
 .vscode/
 .idea/
+
+# Generated experimental results
+/results/csv/
