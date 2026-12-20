@@ -11,6 +11,7 @@ from src.config.setting import(YOLO_CONFIG, VIDEO_CONFIG, DATA_RECORD_RATE, FRAM
 from src.detection.yolo_detector import create_yolo_detector
 from src.analysis.pose_estimate import PoseEstimator
 from src.processing.video_process import video_process
+from src.processing.shadow_mode import ShadowObserver
 from src.tracking.deep_sort import nn_matching
 from src.tracking.deep_sort.tracker import Tracker
 from src.tracking.deep_sort import generate_detections as gdet
@@ -106,9 +107,22 @@ tracker = Tracker(metric, max_age=max_age)
 
 START_TIME = time.time()
 
+# Shadow mode: write down what every cheap gate says about every person.
+# It only writes numbers to results/shadow/ and never changes the pipeline.
+shadow_observer = ShadowObserver(
+    ROOT_DIR,
+    run_name="camera" if IS_CAM else Path(str(VIDEO_CONFIG["VIDEO_CAP"])).stem,
+    frame_size=(int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))),
+    fps=None if IS_CAM else cap.get(cv2.CAP_PROP_FPS),
+    video_path=str(VIDEO_CONFIG["VIDEO_CAP"]),
+)
+
 # Pass detector to video_process
-processing_FPS = video_process(cap, FRAME_SIZE, encoder, tracker, storage, detector_obj=detector_obj, pose_estimator=pose_estimator,
-                               body_orientation_estimator=body_orientation_estimator)
+try:
+    processing_FPS = video_process(cap, FRAME_SIZE, encoder, tracker, storage, detector_obj=detector_obj, pose_estimator=pose_estimator,
+                                   body_orientation_estimator=body_orientation_estimator, shadow_observer=shadow_observer)
+finally:
+    shadow_observer.close()
 
 cv2.destroyAllWindows()
 

@@ -72,7 +72,7 @@ def resize_for_display(frame, max_width, max_height):
         )
 
 
-def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estimator,body_orientation_estimator):
+def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estimator,body_orientation_estimator,shadow_observer=None):
 
     t0 = None
 
@@ -262,6 +262,21 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                 )
                 track.body_orientation = None
 
+        # Shadow mode: write down what every cheap gate says about every person.
+        # It only writes numbers to a file and never changes what the pipeline does.
+        # frame_count counts from 1, so the 0-based frame index is frame_count - 1.
+        if shadow_observer is not None:
+            if IS_CAM:
+                shadow_time_s = time.time() - t0
+            else:
+                shadow_time_s = (frame_count - 1) / VID_FPS
+            
+            shadow_observer.observe(
+                frame_count - 1,
+                shadow_time_s,
+                humans_detected,
+                original_frame.shape
+            )
 
         #visualize pose detection
         frame = draw_pose_batch(original_frame,humans_detected)
