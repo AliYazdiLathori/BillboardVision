@@ -1,49 +1,35 @@
-import numpy as np
 import cv2
+import numpy as np
+
 from src.config.setting import MIN_CONF, NMS_THRESH
 from .deep_sort.detection import Detection
 
 
-def detect_human(detector_obj, frame, encoder, tracker,frame_time):
-	"""
-	Detect humans using ultralytics YOLO
-	"""
-	boxes, confidences, centroids = detector_obj.detect(frame)
+def detect_human(detector_obj, frame, encoder, tracker, frame_time):
+    """Advance Deep SORT one sample and return visible and expired tracks."""
+    boxes, confidences, centroids = detector_obj.detect(frame)
+    detections = []
 
-	# Apply NMS using OpenCV
-	if len(boxes) > 0:
-		idxs = cv2.dnn.NMSBoxes(boxes, confidences, MIN_CONF, NMS_THRESH)
+    if len(boxes) > 0:
+        indices = cv2.dnn.NMSBoxes(boxes, confidences, MIN_CONF, NMS_THRESH)
+        if len(indices) > 0:
+            indices = np.array(indices).reshape(-1)
+            filtered_boxes = np.array([boxes[i] for i in indices])
+            features = encoder(frame, filtered_boxes)
+            detections = [
+                Detection(box, confidences[i], np.array(centroids[i]), feature)
+                for i, box, feature in zip(indices, filtered_boxes, features)
+            ]
 
-		if len(idxs) > 0:
-			filtered_boxes = []
-			filtered_confidences = []
-			filtered_centroids = []
+    # An empty sample still counts toward each track's missed-update limit.
+    tracker.predict()
+    expired = tracker.update(detections, frame_time)
 
-			idxs = np.array(idxs).reshape(-1)
-			for i in idxs:
-				filtered_boxes.append(boxes[i])
-				filtered_confidences.append(confidences[i])
-				filtered_centroids.append(centroids[i])
+    if not detections:
+        return [], expired
 
-			boxes = np.array(filtered_boxes)
-			confidences = np.array(filtered_confidences)
-			centroids = np.array(filtered_centroids)
-
-			# Generate features and detections
-			features = np.array(encoder(frame, boxes))
-			detections = [Detection(bbox, score, centroid, feature)
-					 for bbox, score, centroid, feature in zip(boxes, confidences, centroids, features)]
-
-			tracker.predict()
-			expired = tracker.update(detections, frame_time)
-
-			tracked_bboxes = []
-			for track in tracker.tracks:
-				if not track.is_confirmed() or track.time_since_update > 5:
-					continue
-				tracked_bboxes.append(track)
-
-			return tracked_bboxes, expired
-
-	return [], []
-
+    visible = [
+        track for track in tracker.tracks
+        if track.is_confirmed() and track.time_since_update <= 5
+    ]
+    return visible, expired

@@ -57,9 +57,10 @@ class CSVStorage:
             self.crowd_writer = csv.writer(self.crowd_file)
             self.video_info_writer = csv.writer(self.video_info_file)
 
-            self.movement_writer.writerow(
-                ["Track ID", "Entry time", "Exit Time", "Movement Tracks"]
-            )
+            self.movement_writer.writerow([
+                "Track ID", "Entry time", "Exit Time", "Movement Tracks",
+                "Last observed time", "Exit reason",
+            ])
             self.crowd_writer.writerow(["Time", "Human Count"])
             self.video_info_writer.writerow([
                 "Is Camera", "Data Record Frame", "Video FPS", "Frame Size",
@@ -73,10 +74,15 @@ class CSVStorage:
             json.dump(self._metadata, file, indent=2)
             file.write("\n")
 
-    def save_movement(self, track_id, entry_time, exit_time, movement_tracks):
-        self.movement_writer.writerow(
-            [track_id, entry_time, exit_time, movement_tracks]
-        )
+    def save_movement(
+        self, track_id, entry_time, exit_time, movement_tracks, *,
+        last_observed_time, exit_reason: str,
+    ) -> None:
+        """Store the last matched detection separately from finalization."""
+        self.movement_writer.writerow([
+            track_id, entry_time, exit_time, movement_tracks,
+            last_observed_time, exit_reason,
+        ])
 
     def save_crowd(self, time, human_count):
         self.crowd_writer.writerow([time, human_count])

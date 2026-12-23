@@ -62,6 +62,8 @@ class Tracker:
         ----------
         detections : List[deep_sort.detection.Detection]
             A list of detections at the current time step.
+        time : int or datetime
+            Source frame number or camera time of this sample.
 
         """
         # Run matching cascade.
@@ -69,7 +71,9 @@ class Tracker:
 
         # Update track set.
         for track_idx, detection_idx in matches:
-            self.tracks[track_idx].update(self.kf, detections[detection_idx])
+            self.tracks[track_idx].update(
+                self.kf, detections[detection_idx], time
+            )
         for track_idx in unmatched_tracks:
             self.tracks[track_idx].mark_missed()
         for detection_idx in unmatched_detections:
@@ -78,6 +82,7 @@ class Tracker:
         for t in self.tracks:
             if t.is_recorded():
                 t.exit_time = time
+                t.exit_reason = "expired"
                 expired.append(t)
         self.tracks = [t for t in self.tracks if not t.is_deleted() and not t.is_recorded()]
 
