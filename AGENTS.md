@@ -120,3 +120,16 @@ Preserve the existing working environment.
 - Avoid unnecessary praise.
 - Challenge incorrect assumptions respectfully.
 - Recommend improvements with supporting reasoning.
+
+## 10. Project roadmap
+
+Read docs/BillboardVision-roadmap-v3.md before planning
+or implementing substantial changes.
+
+- Follow the roadmap's development priorities.
+- Preserve existing functionality and passing tests.
+- Do not assume that new real-world footage can be collected.
+- Never treat simulated attention metrics as real-world accuracy.
+- Keep Unity simulation separate from Python inference.
+- Report deviations from the roadmap before implementing them.
+- Update roadmap progress when completing milestones.

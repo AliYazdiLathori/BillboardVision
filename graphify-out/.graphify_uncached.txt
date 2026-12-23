@@ -1,0 +1,3 @@
+/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md
+/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md
+/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md

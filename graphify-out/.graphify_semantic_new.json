@@ -1,0 +1,490 @@
+{
+  "nodes": [
+    {
+      "id": "agents_agent_instructions",
+      "label": "Agent instructions",
+      "file_type": "document",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "agents_approval_procedure",
+      "label": "Approval procedure",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "agents_data_protection",
+      "label": "Data protection",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "agents_unity_separation",
+      "label": "Unity separation",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "readme_billboardvision",
+      "label": "BillboardVision",
+      "file_type": "document",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "readme_model_benchmarking",
+      "label": "Model benchmarking",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "readme_high_angle_adaptation",
+      "label": "High angle adaptation",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "readme_audience_analytics",
+      "label": "Audience analytics",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "readme_yolo",
+      "label": "YOLO",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "label": "Synthetic first roadmap",
+      "file_type": "document",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_directional_passage_counting",
+      "label": "Directional passage counting",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_held_out_recordings",
+      "label": "Held out recordings",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_unity_pilot",
+      "label": "Unity pilot",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_ray_intersection",
+      "label": "Ray intersection",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_synthetic_training",
+      "label": "Synthetic training",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_shadow_logging",
+      "label": "Shadow logging",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_simulated_viewing_episodes",
+      "label": "Simulated viewing episodes",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_unavailable_real_attention_labels",
+      "label": "Unavailable real attention labels",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null,
+      "rationale": "The recorded scenes lacked a billboard. A virtual overlay cannot identify what attracted attention."
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_billboard_config",
+      "label": "BILLBOARD_CONFIG",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "docs_billboardvision_roadmap_v3_attention_config",
+      "label": "ATTENTION_CONFIG",
+      "file_type": "concept",
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    }
+  ],
+  "edges": [
+    {
+      "source": "agents_agent_instructions",
+      "target": "agents_approval_procedure",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "agents_agent_instructions",
+      "target": "agents_data_protection",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "agents_agent_instructions",
+      "target": "agents_unity_separation",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_billboardvision",
+      "target": "readme_model_benchmarking",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_billboardvision",
+      "target": "readme_high_angle_adaptation",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_billboardvision",
+      "target": "readme_audience_analytics",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_billboardvision",
+      "target": "readme_yolo",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_directional_passage_counting",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_held_out_recordings",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_unity_pilot",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_ray_intersection",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_synthetic_training",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_shadow_logging",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_simulated_viewing_episodes",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_unavailable_real_attention_labels",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_billboard_config",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "target": "docs_billboardvision_roadmap_v3_attention_config",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "agents_agent_instructions",
+      "target": "docs_billboardvision_roadmap_v3_synthetic_first_roadmap",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "agents_unity_separation",
+      "target": "docs_billboardvision_roadmap_v3_unity_pilot",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.95,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/AGENTS.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_audience_analytics",
+      "target": "docs_billboardvision_roadmap_v3_simulated_viewing_episodes",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "readme_model_benchmarking",
+      "target": "readme_yolo",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/README.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_directional_passage_counting",
+      "target": "docs_billboardvision_roadmap_v3_held_out_recordings",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_unity_pilot",
+      "target": "docs_billboardvision_roadmap_v3_ray_intersection",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_ray_intersection",
+      "target": "docs_billboardvision_roadmap_v3_billboard_config",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_ray_intersection",
+      "target": "docs_billboardvision_roadmap_v3_attention_config",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    },
+    {
+      "source": "docs_billboardvision_roadmap_v3_simulated_viewing_episodes",
+      "target": "docs_billboardvision_roadmap_v3_unavailable_real_attention_labels",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": "/home/ali-s-laptop/Projects/Programming/BillboardVision/docs/BillboardVision-roadmap-v3.md",
+      "source_location": null,
+      "weight": 1.0
+    }
+  ],
+  "hyperedges": [],
+  "input_tokens": 0,
+  "output_tokens": 0
+}
