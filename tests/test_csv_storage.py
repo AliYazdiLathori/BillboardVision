@@ -54,14 +54,18 @@ class CSVStorageTests(unittest.TestCase):
         with CSVStorage(self.root, metadata=config) as storage:
             running = json.loads(storage.metadata_path.read_text())
             self.assertEqual(running["status"], "running")
-            storage.save_movement(7, 10, 15, [(2, 3), (4, 5)])
+            storage.save_movement(
+                7, 10, 15, [(2, 3), (4, 5)],
+                last_observed_time=12, exit_reason="expired",
+            )
             storage.save_crowd(10, 1)
             storage.save_video_info(False, 6, 30, 1080, 3, "start", "end")
         storage.close()
 
         self.assertEqual(read_csv(storage.movement_file_path), [
-            ["Track ID", "Entry time", "Exit Time", "Movement Tracks"],
-            ["7", "10", "15", "[(2, 3), (4, 5)]"],
+            ["Track ID", "Entry time", "Exit Time", "Movement Tracks",
+             "Last observed time", "Exit reason"],
+            ["7", "10", "15", "[(2, 3), (4, 5)]", "12", "expired"],
         ])
         self.assertEqual(read_csv(storage.crowd_file_path), [
             ["Time", "Human Count"], ["10", "1"],

@@ -29,28 +29,23 @@ IS_CAM = VIDEO_CONFIG["IS_CAM"]
 
 
 def _record_movement_data(storage, movement):
-
     storage.save_movement(
         track_id=movement.track_id,
         entry_time=movement.entry_time,
+        last_observed_time=movement.last_observed_time,
         exit_time=movement.exit_time,
-        movement_tracks=movement.positions
+        exit_reason=movement.exit_reason,
+        movement_tracks=movement.positions,
     )
 
 
-
-def _end_video(tracker, frame_count, storage):
-
+def _end_video(tracker, exit_time, storage, exit_reason):
+    """Finalize confirmed tracks without changing their last observation."""
     for track in tracker.tracks:
-
         if track.is_confirmed():
-
-            track.exit = frame_count
-
-            _record_movement_data(
-                storage,
-                track
-            )
+            track.exit_time = exit_time
+            track.exit_reason = exit_reason
+            _record_movement_data(storage, track)
 
 
 def resize_for_display(frame, max_width, max_height):
@@ -123,19 +118,8 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
 
-        # Video finished
         if not ret:
-
-            _end_video(
-                tracker,
-                frame_count,
-                storage
-            )
-
-            if VID_FPS is None:
-
-                calculate_FPS()
-
+            exit_reason = "video_end"
             break
 
 
@@ -170,17 +154,7 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
 
-        current_datetime = datetime.datetime.now()
-
-
-
-        if IS_CAM:
-
-            record_time = current_datetime
-
-        else:
-
-            record_time = frame_count
+        record_time = datetime.datetime.now() if IS_CAM else frame_count
 
 
 
@@ -387,23 +361,15 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
         if cv2.waitKey(1) & 0xFF == ord('q'):
-
-
-            _end_video(
-                tracker,
-                frame_count,
-                storage
-            )
-
-
-            if VID_FPS is None:
-
-                calculate_FPS()
-
-
+            exit_reason = "user_stop"
             break
 
+    # A recording may end between samples. Use the last decoded frame.
+    exit_time = datetime.datetime.now() if IS_CAM else frame_count
+    _end_video(tracker, exit_time, storage, exit_reason)
 
+    if VID_FPS is None:
+        calculate_FPS()
 
     cv2.destroyAllWindows()
 

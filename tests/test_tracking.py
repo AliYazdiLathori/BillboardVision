@@ -68,6 +68,27 @@ class TrackingTests(unittest.TestCase):
         self.assertEqual(person.time_since_update, 0)
         self.assertEqual(self.encoder.call_count, 4)
 
+    def test_only_matched_detections_advance_last_observed_time(self):
+        self.sample(10, 0.9)
+        (person,) = self.tracker.tracks
+        self.assertEqual(person.entry_time, 10)
+        self.assertEqual(person.last_observed_time, 10)
+        self.assertIsNone(person.exit_time)
+        self.assertIsNone(person.exit_reason)
+
+        for time in (15, 20):
+            self.sample(time, 0.9)
+            self.assertEqual(person.last_observed_time, time)
+
+        self.sample(25)
+        self.assertEqual(person.last_observed_time, 20)
+        self.sample(30, 0.9)
+        self.assertEqual(self.tracker.tracks, [person])
+        self.assertEqual(person.entry_time, 10)
+        self.assertEqual(person.last_observed_time, 30)
+        self.assertIsNone(person.exit_time)
+        self.assertIsNone(person.exit_reason)
+
     def test_brief_gap_hides_predictions_then_reacquires_person(self):
         person = self.confirm_person()
         self.assertEqual(self.sample(4), ([], []))
@@ -85,7 +106,9 @@ class TrackingTests(unittest.TestCase):
             self.assertEqual(person.time_since_update, time - 3)
 
         self.assertEqual(self.sample(7), ([], [person]))
+        self.assertEqual(person.last_observed_time, 3)
         self.assertEqual(person.exit_time, 7)
+        self.assertEqual(person.exit_reason, "expired")
         self.assertEqual(self.tracker.tracks, [])
         self.assertEqual(self.sample(8), ([], []))
 
@@ -102,9 +125,11 @@ class TrackingTests(unittest.TestCase):
             )
             self.assertEqual(expired, [person] if time == 7 else [])
 
+        self.assertEqual(person.last_observed_time, 3)
         self.assertEqual(person.exit_time, 7)
         (other,) = visible
         self.assertNotEqual(other.track_id, person.track_id)
+        self.assertEqual(other.last_observed_time, 7)
 
     def test_tentative_track_is_discarded_on_first_miss(self):
         self.sample(1, 0.9)
