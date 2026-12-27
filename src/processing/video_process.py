@@ -1,7 +1,7 @@
-import time
 import datetime
+import math
+import time
 
-import imutils
 import cv2
 import tkinter as tk
 
@@ -27,89 +27,100 @@ from src.config.setting import (
 IS_CAM = VIDEO_CONFIG["IS_CAM"]
 
 
+def calculate_sample_time(
+    frame_index: int,
+    source_fps: float | None,
+    camera_start: float | None,
+) -> float:
+    """Return elapsed seconds for a camera or a constant-rate video."""
+    if camera_start is not None:
+        return time.monotonic() - camera_start
+    if source_fps is None or not math.isfinite(source_fps) or source_fps <= 0:
+        raise ValueError("A recording requires a positive, finite frame rate")
+    return frame_index / source_fps
+
+
+def _observation_rows(frame_index: int, time_s: float, associations) -> list[dict]:
+    """Snapshot current detector boxes in original pixels and zero-based frames."""
+    rows = []
+    for track, detection in associations:
+        x1, y1, x2, y2 = detection.to_tlbr()
+        rows.append({
+            "track_id": track.track_id,
+            "frame_index": frame_index,
+            "time_s": time_s,
+            "x1": x1,
+            "y1": y1,
+            "x2": x2,
+            "y2": y2,
+            "detection_confidence": detection.confidence,
+            "track_state": "confirmed" if track.is_confirmed() else "tentative",
+        })
+    return rows
+
 
 def _record_movement_data(storage, movement):
-
     storage.save_movement(
         track_id=movement.track_id,
         entry_time=movement.entry_time,
+        last_observed_time=movement.last_observed_time,
         exit_time=movement.exit_time,
-        movement_tracks=movement.positions
+        exit_reason=movement.exit_reason,
+        movement_tracks=movement.positions,
     )
 
 
-
-def _end_video(tracker, frame_count, storage):
-
+def _end_video(tracker, exit_time, storage, exit_reason):
+    """Finalize confirmed tracks without changing their last observation."""
     for track in tracker.tracks:
-
         if track.is_confirmed():
-
-            track.exit = frame_count
-
-            _record_movement_data(
-                storage,
-                track
-            )
+            track.exit_time = exit_time
+            track.exit_reason = exit_reason
+            _record_movement_data(storage, track)
 
 
-def resize_for_display(frame, max_width, max_height):
-
-        height, width = frame.shape[:2]
-
-        scale = min(
-            max_width / width,
-            max_height / height,
-            1.0
+def _preview_bounds() -> tuple[int, int]:
+    """Leave room for the window title bar and desktop panels."""
+    root = tk.Tk()
+    try:
+        root.withdraw()
+        return (
+            int(root.winfo_screenwidth() * 0.9),
+            int(root.winfo_screenheight() * 0.9),
         )
-
-        new_width = int(width * scale)
-        new_height = int(height * scale)
-
-        return cv2.resize(
-            frame,
-            (new_width, new_height)
-        )
+    finally:
+        root.destroy()
 
 
-def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estimator,body_orientation_estimator,shadow_observer=None):
+def resize_for_display(frame, max_width: int, max_height: int):
+    """Fit the annotated image on screen without stretching or enlarging it."""
+    height, width = frame.shape[:2]
+    scale = min(max_width / width, max_height / height)
+    if scale >= 1:
+        return frame
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
 
-    t0 = None
 
+def video_process(
+    cap, encoder, tracker, storage, detector_obj, pose_estimator,
+    body_orientation_estimator, shadow_observer=None,
+):
 
+    preview_bounds = _preview_bounds() if SHOW_PROCESSING_OUTPUT else None
+    camera_start = None
+    source_fps = None
     if IS_CAM:
-
-        VID_FPS = None
-        DATA_RECORD_FRAME = 1
-        t0 = time.time()
-
-
+        camera_start = time.monotonic()
+        record_interval = 1
     else:
-
-        VID_FPS = cap.get(cv2.CAP_PROP_FPS)
-
-        if VID_FPS <= 0:
-            VID_FPS = 30
-
-        DATA_RECORD_FRAME = int(
-            VID_FPS / DATA_RECORD_RATE
-        )
-
-
-
-    def calculate_FPS():
-
-        nonlocal VID_FPS
-
-        if t0 is not None:
-
-            t1 = time.time() - t0
-
-            if t1 > 0:
-
-                VID_FPS = frame_count / t1
-
-
+        reported_fps = cap.get(cv2.CAP_PROP_FPS)
+        if reported_fps is None or not math.isfinite(reported_fps):
+            raise ValueError("Missing or non-finite source FPS")
+        source_fps = float(reported_fps)
+        if source_fps <= 0:
+            source_fps = 30.0
+        record_interval = int(source_fps / DATA_RECORD_RATE)
 
     frame_count = 0
     display_frame_count = 0
@@ -123,19 +134,8 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
 
-        # Video finished
         if not ret:
-
-            _end_video(
-                tracker,
-                frame_count,
-                storage
-            )
-
-            if VID_FPS is None:
-
-                calculate_FPS()
-
+            exit_reason = "video_end"
             break
 
 
@@ -153,71 +153,43 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
         # Process only selected frames
-        if frame_count % DATA_RECORD_FRAME != 0:
-
+        if frame_count % record_interval != 0:
             continue
 
-
-
-        display_frame_count += 1
-
-
-
-        lower_res_frame = imutils.resize(
-            original_frame,
-            width=frame_size
+        # Timestamp the sample before inference.
+        frame_index = frame_count - 1
+        sample_time_s = calculate_sample_time(
+            frame_index, source_fps, camera_start
         )
+        display_frame_count += 1
+        record_time = datetime.datetime.now() if IS_CAM else frame_count
 
-
-
-        current_datetime = datetime.datetime.now()
-
-
-
-        if IS_CAM:
-
-            record_time = current_datetime
-
-        else:
-
-            record_time = frame_count
-
-
-
-        humans_detected, expired = detect_human(detector_obj,lower_res_frame,encoder,tracker,record_time)
-
-        #Convert coordination of tracks on Low resolution frame to the original video resolution
-        tracking_h, tracking_w = lower_res_frame.shape[:2]
-
-        original_h, original_w = original_frame.shape[:2]
-
-
-        scale_x = original_w / tracking_w
-        scale_y = original_h / tracking_h
-
-        for track in humans_detected:
-
-            x1, y1, x2, y2 = map(
-                int,
-                track.to_tlbr().tolist()
+        humans_detected, expired, associations = detect_human(
+            detector_obj, original_frame, encoder, tracker, record_time
+        )
+        human_count = len(humans_detected)
+        if DATA_RECORD:
+            observations = _observation_rows(
+                frame_index, sample_time_s, associations
+            )
+            storage.save_observations(observations)
+            confirmed_count = sum(
+                row["track_state"] == "confirmed" for row in observations
+            )
+            storage.save_crowd(
+                time=record_time,
+                human_count=human_count,
+                frame_index=frame_index,
+                time_s=sample_time_s,
+                tentative_count=len(observations) - confirmed_count,
+                confirmed_count=confirmed_count,
             )
 
+        # Tracking and pose crops now share the decoded frame's pixel grid.
+        for track in humans_detected:
+            track.original_bbox = list(map(int, track.to_tlbr()))
 
-            original_bbox = [
-                int(x1 * scale_x),
-                int(y1 * scale_y),
-                int(x2 * scale_x),
-                int(y2 * scale_y)
-            ]
-
-
-            track.original_bbox = original_bbox
-
-
-
-
-        #Estimate the pose of confirmed trackes
-        pose_results = pose_estimator.estimate_batch(original_frame,humans_detected)
+        pose_results = pose_estimator.estimate_batch(original_frame, humans_detected)
 
         # Attach pose and calculate body orientation
         for track in humans_detected:
@@ -262,21 +234,12 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                 )
                 track.body_orientation = None
 
-        # Shadow mode: write down what every cheap gate says about every person.
-        # It only writes numbers to a file and never changes what the pipeline does.
-        # frame_count counts from 1, so the 0-based frame index is frame_count - 1.
+        # Gate results are diagnostics only. Keep all tracks for later stages.
         if shadow_observer is not None:
-            if IS_CAM:
-                shadow_time_s = time.time() - t0
-            else:
-                shadow_time_s = (frame_count - 1) / VID_FPS
-            
-            shadow_observer.observe(
-                frame_count - 1,
-                shadow_time_s,
-                humans_detected,
-                original_frame.shape
+            rows = shadow_observer.observe(
+                frame_index, sample_time_s, humans_detected, original_frame.shape
             )
+            storage.save_analysis(rows)
 
         #visualize pose detection
         frame = draw_pose_batch(original_frame,humans_detected)
@@ -326,15 +289,7 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                     RGB_COLORS["green"],
                     2
                 )
-
-
-
-        human_count = len(humans_detected)
-
-
-
         if SHOW_DETECT:
-
             cv2.putText(
                 frame,
                 f"Crowd count: {human_count}",
@@ -344,41 +299,9 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                 (255, 255, 255),
                 3
             )
-
-
-
-        if DATA_RECORD:
-
-            storage.save_crowd(
-                time=record_time,
-                human_count=human_count
-            )
-
-
-
-        
-
-        if SHOW_PROCESSING_OUTPUT:
-
-            # get the display resoution 
-            root = tk.Tk()
-
-            screen_width = root.winfo_screenwidth()
-            screen_height = root.winfo_screenheight()
-
-            root.destroy()
-
-            # adjust the video to the monitor size
-            display_frame = resize_for_display(
-                frame,
-                screen_width,
-                screen_height
-            )
-
-            cv2.imshow(
-                "Processed Output",
-                display_frame
-            )
+        if preview_bounds is not None:
+            display_frame = resize_for_display(frame, *preview_bounds)
+            cv2.imshow("Processed Output", display_frame)
 
         else:
 
@@ -387,25 +310,16 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
         if cv2.waitKey(1) & 0xFF == ord('q'):
-
-
-            _end_video(
-                tracker,
-                frame_count,
-                storage
-            )
-
-
-            if VID_FPS is None:
-
-                calculate_FPS()
-
-
+            exit_reason = "user_stop"
             break
 
-
+    # A recording may end between samples. Use the last decoded frame.
+    exit_time = datetime.datetime.now() if IS_CAM else frame_count
+    _end_video(tracker, exit_time, storage, exit_reason)
 
     cv2.destroyAllWindows()
 
-
-    return VID_FPS
+    if camera_start is not None:
+        elapsed = time.monotonic() - camera_start
+        return frame_count / elapsed if elapsed > 0 else None
+    return source_fps

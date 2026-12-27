@@ -84,9 +84,11 @@ class Track:
         # Movement trails, recorded by centroids
         self.positions = [position]
 
-        # Initial detection
+        # One-based source frames for files, datetimes for a live camera.
         self.entry_time = entry_time
+        self.last_observed_time = entry_time
         self.exit_time = None
+        self.exit_reason = None
 
         # Pose estimation results
         self.pose = None
@@ -143,7 +145,7 @@ class Track:
         self.age += 1
         self.time_since_update += 1
 
-    def update(self, kf, detection):
+    def update(self, kf, detection, observation_time):
         """Perform Kalman filter measurement update step and update the feature
         cache.
 
@@ -153,12 +155,15 @@ class Track:
             The Kalman filter.
         detection : Detection
             The associated detection.
+        observation_time : int or datetime
+            Source frame number or camera time of the matched detection.
 
         """
         self.mean, self.covariance = kf.update(
             self.mean, self.covariance, detection.to_xyah())
         self.features.append(detection.feature)
         self.positions.append(detection.centroid)
+        self.last_observed_time = observation_time
 
         self.hits += 1
         self.time_since_update = 0
