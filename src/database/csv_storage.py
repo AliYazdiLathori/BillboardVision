@@ -6,8 +6,13 @@ from datetime import datetime
 from pathlib import Path
 
 
+OBSERVATION_COLUMNS = (
+    "track_id", "frame_index", "time_s", "x1", "y1", "x2", "y2",
+    "detection_confidence", "track_state",
+)
+
 ANALYSIS_COLUMNS = (
-    "run_id", "frame_index", "time_s", "track_id",
+    "frame_index", "time_s", "track_id",
     "bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2",
     "head_x_m", "head_y_m", "head_z_m", "head_source", "head_note",
     "shoulder_state", "shoulder_off_billboard_deg", "shoulder_reliability",
@@ -42,9 +47,14 @@ class CSVStorage:
         metadata: dict | None = None,
         *,
         analysis_flush_rows: int = 500,
+        observation_flush_rows: int = 500,
     ):
         if analysis_flush_rows < 1:
             raise ValueError("analysis_flush_rows must be positive")
+        if observation_flush_rows < 1:
+            raise ValueError("observation_flush_rows must be positive")
+        self.observation_flush_rows = observation_flush_rows
+        self.observation_rows = 0
         self.analysis_flush_rows = analysis_flush_rows
         self.analysis_rows = 0
         self.analysis_errors = 0
@@ -52,6 +62,7 @@ class CSVStorage:
         self.movement_file_path = self.result_directory / "movement_data.csv"
         self.crowd_file_path = self.result_directory / "crowd_data.csv"
         self.video_info_file_path = self.result_directory / "video_info.csv"
+        self.observation_file_path = self.result_directory / "observation.csv"
         self.analysis_file_path = self.result_directory / "analysis.csv"
         self.metadata_path = self.result_directory / "metadata.json"
         self._metadata = {
@@ -70,6 +81,11 @@ class CSVStorage:
             self.movement_file = open_csv(self.movement_file_path)
             self.crowd_file = open_csv(self.crowd_file_path)
             self.video_info_file = open_csv(self.video_info_file_path)
+            self.observation_file = open_csv(self.observation_file_path)
+            self.observation_writer = csv.DictWriter(
+                self.observation_file, fieldnames=OBSERVATION_COLUMNS
+            )
+            self.observation_writer.writeheader()
             self.analysis_file = open_csv(self.analysis_file_path)
             self.analysis_writer = csv.DictWriter(
                 self.analysis_file, fieldnames=ANALYSIS_COLUMNS
@@ -83,7 +99,10 @@ class CSVStorage:
                 "Track ID", "Entry time", "Exit Time", "Movement Tracks",
                 "Last observed time", "Exit reason",
             ])
-            self.crowd_writer.writerow(["Time", "Human Count"])
+            self.crowd_writer.writerow([
+                "Time", "Human Count", "frame_index", "time_s",
+                "detection_count", "tentative_count", "confirmed_count",
+            ])
             self.video_info_writer.writerow([
                 "Is Camera", "Data Record Frame", "Video FPS", "Frame Size",
                 "Track Max Age", "Start Time", "End Time",
@@ -106,15 +125,35 @@ class CSVStorage:
             last_observed_time, exit_reason,
         ])
 
-    def save_crowd(self, time, human_count):
-        self.crowd_writer.writerow([time, human_count])
+    def save_crowd(
+        self, time: int | datetime, human_count: int, *,
+        frame_index: int, time_s: float,
+        tentative_count: int, confirmed_count: int,
+    ) -> None:
+        """Record one sampled frame, including frames with zero detections.
+
+        Time retains the one-based video frame number or camera datetime.
+        Human Count includes visible predictions. The remaining fields use
+        the zero-based frame index and current measurements in observation.csv.
+        """
+        detection_count = tentative_count + confirmed_count
+        self.crowd_writer.writerow([
+            time, human_count, frame_index, time_s,
+            detection_count, tentative_count, confirmed_count,
+        ])
+
+    def save_observations(self, rows: list[dict]) -> None:
+        """Write one processed frame's detector measurements."""
+        for row in rows:
+            self.observation_writer.writerow(row)
+            self.observation_rows += 1
+            if self.observation_rows % self.observation_flush_rows == 0:
+                self.observation_file.flush()
 
     def save_analysis(self, rows: list[dict]) -> None:
         """Stream a single sample's diagnostics into this run."""
         for row in rows:
-            self.analysis_writer.writerow(
-                {**row, "run_id": self.result_directory.name}
-            )
+            self.analysis_writer.writerow(row)
             self.analysis_rows += 1
             if row.get("error"):
                 self.analysis_errors += 1
@@ -156,6 +195,7 @@ class CSVStorage:
         self._files.close()
         self.closed = True
         self._metadata["status"] = status
+        self._metadata["observation_rows"] = self.observation_rows
         self._metadata["analysis_rows"] = self.analysis_rows
         self._metadata["analysis_errors"] = self.analysis_errors
         # Publish only a fully written update to this run's own metadata.

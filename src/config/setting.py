@@ -59,9 +59,5 @@ SD_CHECK = False
 SHOW_TRACKING_ID = True
 # Threshold for human detection minumun confindence
 MIN_CONF = 0.2
-# Threshold for Non-maxima surpression
-NMS_THRESH = 0.2
-# Resize frame for processing
-FRAME_SIZE = 1080
 # Tracker max missing age before removing (seconds)
 TRACK_MAX_AGE = 3

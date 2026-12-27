@@ -4,6 +4,7 @@ import numpy as np
 from . import kalman_filter
 from . import linear_assignment
 from . import iou_matching
+from .detection import Detection
 from .track import Track
 
 
@@ -55,7 +56,9 @@ class Tracker:
         for track in self.tracks:
             track.predict(self.kf)
 
-    def update(self, detections, time):
+    def update(
+        self, detections: list[Detection], time
+    ) -> tuple[list[Track], list[tuple[Track, Detection]]]:
         """Perform measurement update and track management.
 
         Parameters
@@ -65,19 +68,30 @@ class Tracker:
         time : int or datetime
             Source frame number or camera time of this sample.
 
+        Returns
+        -------
+        expired : list of Track
+            Confirmed tracks that expired on this sample.
+        associations : list of (Track, Detection)
+            One pair per current detection, including new tentative tracks.
+            Tracks are mutable. Read their state before the next prediction.
+
         """
         # Run matching cascade.
         matches, unmatched_tracks, unmatched_detections = self._match(detections)
 
-        # Update track set.
+        associations = []
         for track_idx, detection_idx in matches:
-            self.tracks[track_idx].update(
-                self.kf, detections[detection_idx], time
-            )
+            track = self.tracks[track_idx]
+            detection = detections[detection_idx]
+            track.update(self.kf, detection, time)
+            associations.append((track, detection))
         for track_idx in unmatched_tracks:
             self.tracks[track_idx].mark_missed()
         for detection_idx in unmatched_detections:
-            self._initiate_track(detections[detection_idx], time)
+            detection = detections[detection_idx]
+            track = self._initiate_track(detection, time)
+            associations.append((track, detection))
         expired = []
         for t in self.tracks:
             if t.is_recorded():
@@ -98,7 +112,7 @@ class Tracker:
         self.metric.partial_fit(
             np.asarray(features), np.asarray(targets), active_targets)
 
-        return expired
+        return expired, associations
 
     def _match(self, detections):
 
@@ -140,9 +154,12 @@ class Tracker:
         unmatched_tracks = list(set(unmatched_tracks_a + unmatched_tracks_b))
         return matches, unmatched_tracks, unmatched_detections
 
-    def _initiate_track(self, detection, time):
+    def _initiate_track(self, detection: Detection, time) -> Track:
         mean, covariance = self.kf.initiate(detection.to_xyah())
-        self.tracks.append(Track(
-            mean, covariance, self._next_id, time, detection.centroid, self.n_init, 
-            self.max_age, detection.feature))
+        track = Track(
+            mean, covariance, self._next_id, time, detection.centroid,
+            self.n_init, self.max_age, detection.feature,
+        )
+        self.tracks.append(track)
         self._next_id += 1
+        return track

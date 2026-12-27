@@ -10,9 +10,7 @@ from src.analysis.body_orientation import BodyOrientationEstimator
 from src.analysis.pose_estimate import PoseEstimator
 from src.config.setting import (
     DATA_RECORD_RATE,
-    FRAME_SIZE,
     MIN_CONF,
-    NMS_THRESH,
     POSE_CONFIG,
     TRACK_MAX_AGE,
     VIDEO_CONFIG,
@@ -76,12 +74,9 @@ def main():
         )
         tracker = Tracker(metric, max_age=sample_rate * TRACK_MAX_AGE)
 
-        shadow_observer = ShadowObserver(
-            frame_size=(
-                int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-            )
-        )
+        frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        shadow_observer = ShadowObserver(frame_size=(frame_width, frame_height))
         metadata = {
             "video": str(source),
             "is_camera": is_cam,
@@ -91,7 +86,7 @@ def main():
             "detection": {
                 "device": device,
                 "min_confidence": MIN_CONF,
-                "nms_threshold": NMS_THRESH,
+                "nms": "ultralytics",
             },
             "pose_device": pose_device,
             "tracking": {
@@ -101,7 +96,8 @@ def main():
                 "nn_budget": nn_budget,
             },
             "processing": {
-                "frame_width": FRAME_SIZE,
+                "frame_width": frame_width,
+                "frame_height": frame_height,
                 "sampling_rate": None if is_cam else DATA_RECORD_RATE,
                 "camera_approx_fps": sample_rate if is_cam else None,
             },
@@ -114,7 +110,7 @@ def main():
         start_time = time.time()
         resources.callback(cv2.destroyAllWindows)
         processing_fps = video_process(
-            cap, FRAME_SIZE, encoder, tracker, storage,
+            cap, encoder, tracker, storage,
             detector_obj=detector,
             pose_estimator=pose_estimator,
             body_orientation_estimator=body_orientation,
@@ -141,7 +137,7 @@ def main():
             IS_CAM=is_cam,
             DATA_RECORD_FRAME=record_frame,
             VID_FPS=fps,
-            FRAME_SIZE=FRAME_SIZE,
+            FRAME_SIZE=frame_width,
             TRACK_MAX_AGE=TRACK_MAX_AGE,
             START_TIME=start_time,
             END_TIME=end_time,

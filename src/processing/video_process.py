@@ -2,7 +2,6 @@ import datetime
 import math
 import time
 
-import imutils
 import cv2
 import tkinter as tk
 
@@ -41,6 +40,25 @@ def calculate_sample_time(
     return frame_index / source_fps
 
 
+def _observation_rows(frame_index: int, time_s: float, associations) -> list[dict]:
+    """Snapshot current detector boxes in original pixels and zero-based frames."""
+    rows = []
+    for track, detection in associations:
+        x1, y1, x2, y2 = detection.to_tlbr()
+        rows.append({
+            "track_id": track.track_id,
+            "frame_index": frame_index,
+            "time_s": time_s,
+            "x1": x1,
+            "y1": y1,
+            "x2": x2,
+            "y2": y2,
+            "detection_confidence": detection.confidence,
+            "track_state": "confirmed" if track.is_confirmed() else "tentative",
+        })
+    return rows
+
+
 def _record_movement_data(storage, movement):
     storage.save_movement(
         track_id=movement.track_id,
@@ -61,27 +79,35 @@ def _end_video(tracker, exit_time, storage, exit_reason):
             _record_movement_data(storage, track)
 
 
-def resize_for_display(frame, max_width, max_height):
-
-        height, width = frame.shape[:2]
-
-        scale = min(
-            max_width / width,
-            max_height / height,
-            1.0
+def _preview_bounds() -> tuple[int, int]:
+    """Leave room for the window title bar and desktop panels."""
+    root = tk.Tk()
+    try:
+        root.withdraw()
+        return (
+            int(root.winfo_screenwidth() * 0.9),
+            int(root.winfo_screenheight() * 0.9),
         )
-
-        new_width = int(width * scale)
-        new_height = int(height * scale)
-
-        return cv2.resize(
-            frame,
-            (new_width, new_height)
-        )
+    finally:
+        root.destroy()
 
 
-def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estimator,body_orientation_estimator,shadow_observer=None):
+def resize_for_display(frame, max_width: int, max_height: int):
+    """Fit the annotated image on screen without stretching or enlarging it."""
+    height, width = frame.shape[:2]
+    scale = min(max_width / width, max_height / height)
+    if scale >= 1:
+        return frame
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
 
+
+def video_process(
+    cap, encoder, tracker, storage, detector_obj, pose_estimator,
+    body_orientation_estimator, shadow_observer=None,
+):
+
+    preview_bounds = _preview_bounds() if SHOW_PROCESSING_OUTPUT else None
     camera_start = None
     source_fps = None
     if IS_CAM:
@@ -130,60 +156,40 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
         if frame_count % record_interval != 0:
             continue
 
-        # Timestamp the sample before resizing and inference.
+        # Timestamp the sample before inference.
         frame_index = frame_count - 1
         sample_time_s = calculate_sample_time(
             frame_index, source_fps, camera_start
         )
         display_frame_count += 1
-
-
-
-        lower_res_frame = imutils.resize(
-            original_frame,
-            width=frame_size
-        )
-
-
-
         record_time = datetime.datetime.now() if IS_CAM else frame_count
 
-
-
-        humans_detected, expired = detect_human(detector_obj,lower_res_frame,encoder,tracker,record_time)
-
-        #Convert coordination of tracks on Low resolution frame to the original video resolution
-        tracking_h, tracking_w = lower_res_frame.shape[:2]
-
-        original_h, original_w = original_frame.shape[:2]
-
-
-        scale_x = original_w / tracking_w
-        scale_y = original_h / tracking_h
-
-        for track in humans_detected:
-
-            x1, y1, x2, y2 = map(
-                int,
-                track.to_tlbr().tolist()
+        humans_detected, expired, associations = detect_human(
+            detector_obj, original_frame, encoder, tracker, record_time
+        )
+        human_count = len(humans_detected)
+        if DATA_RECORD:
+            observations = _observation_rows(
+                frame_index, sample_time_s, associations
+            )
+            storage.save_observations(observations)
+            confirmed_count = sum(
+                row["track_state"] == "confirmed" for row in observations
+            )
+            storage.save_crowd(
+                time=record_time,
+                human_count=human_count,
+                frame_index=frame_index,
+                time_s=sample_time_s,
+                tentative_count=len(observations) - confirmed_count,
+                confirmed_count=confirmed_count,
             )
 
+        # Tracking and pose crops now share the decoded frame's pixel grid.
+        for track in humans_detected:
+            track.original_bbox = list(map(int, track.to_tlbr()))
 
-            original_bbox = [
-                int(x1 * scale_x),
-                int(y1 * scale_y),
-                int(x2 * scale_x),
-                int(y2 * scale_y)
-            ]
-
-
-            track.original_bbox = original_bbox
-
-
-
-
-        #Estimate the pose of confirmed trackes
-        pose_results = pose_estimator.estimate_batch(original_frame,humans_detected)
+        pose_results = pose_estimator.estimate_batch(original_frame, humans_detected)
 
         # Attach pose and calculate body orientation
         for track in humans_detected:
@@ -283,15 +289,7 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                     RGB_COLORS["green"],
                     2
                 )
-
-
-
-        human_count = len(humans_detected)
-
-
-
         if SHOW_DETECT:
-
             cv2.putText(
                 frame,
                 f"Crowd count: {human_count}",
@@ -301,41 +299,9 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                 (255, 255, 255),
                 3
             )
-
-
-
-        if DATA_RECORD:
-
-            storage.save_crowd(
-                time=record_time,
-                human_count=human_count
-            )
-
-
-
-        
-
-        if SHOW_PROCESSING_OUTPUT:
-
-            # get the display resoution 
-            root = tk.Tk()
-
-            screen_width = root.winfo_screenwidth()
-            screen_height = root.winfo_screenheight()
-
-            root.destroy()
-
-            # adjust the video to the monitor size
-            display_frame = resize_for_display(
-                frame,
-                screen_width,
-                screen_height
-            )
-
-            cv2.imshow(
-                "Processed Output",
-                display_frame
-            )
+        if preview_bounds is not None:
+            display_frame = resize_for_display(frame, *preview_bounds)
+            cv2.imshow("Processed Output", display_frame)
 
         else:
 
