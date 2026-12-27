@@ -193,7 +193,7 @@ class PipelineStorageTests(unittest.TestCase):
             (models / name).touch()
 
         modules = {name: Mock() for name in (
-            "cv2", "torch", "src.analysis.body_orientation",
+            "cv2", "torch", "torchvision", "src.analysis.body_orientation",
             "src.analysis.pose_estimate", "src.detection.yolo_detector",
             "src.processing.video_process",
             "src.tracking.deep_sort", "src.tracking.deep_sort.tracker",
@@ -210,12 +210,23 @@ class PipelineStorageTests(unittest.TestCase):
         script = project / "scripts" / "run_pipeline.py"
         spec = importlib.util.spec_from_file_location("test_pipeline", script)
         self.pipeline = importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules, modules):
+        with (
+            patch.dict(sys.modules, modules),
+            patch("builtins.__import__", wraps=__import__) as imports,
+        ):
             spec.loader.exec_module(self.pipeline)
+        self.pipeline_imports = [call.args[0] for call in imports.call_args_list]
         self.pipeline.ROOT_DIR = self.root
         self.cap = self.pipeline.cv2.VideoCapture.return_value
         self.cap.get.return_value = 30
         self.csv_dir = self.root / "results" / "csv"
+
+    def test_torchvision_loads_before_tensorflow_encoder(self):
+        # A reversed import order can abort the entire Python process.
+        self.assertLess(
+            self.pipeline_imports.index("torchvision"),
+            self.pipeline_imports.index("src.tracking.deep_sort"),
+        )
 
     def test_auto_device_selection(self):
         cuda = self.pipeline.torch.cuda

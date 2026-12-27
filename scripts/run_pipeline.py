@@ -5,6 +5,9 @@ from pathlib import Path
 
 import cv2
 import torch
+# Load TorchVision's Triton dependency before the Deep SORT encoder imports
+# TensorFlow. Loading Triton later during NMS can abort in native LLVM code.
+import torchvision  # noqa: F401
 
 from src.analysis.body_orientation import BodyOrientationEstimator
 from src.analysis.pose_estimate import PoseEstimator
