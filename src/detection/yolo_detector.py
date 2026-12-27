@@ -15,7 +15,12 @@ class YOLODetector:
     Unified YOLO detector that supports multiple YOLO versions
     """
     
-    def __init__(self, model_name="yolov8n", device=0, conf_threshold=MIN_CONF):
+    def __init__(
+        self,
+        model_name: str = "yolov8n",
+        device: str | int = 0,
+        conf_threshold: float = MIN_CONF,
+    ) -> None:
         """
         Initialize YOLO detector
         
@@ -100,7 +105,11 @@ class YOLODetector:
         return boxes, confidences, centroids
 
 
-def create_yolo_detector(yolo_version="yolov8n", device=0, conf_threshold=MIN_CONF):
+def create_yolo_detector(
+    yolo_version: str = "yolov8n",
+    device: str | int = 0,
+    conf_threshold: float = MIN_CONF,
+) -> YOLODetector:
     """
     Factory function to create YOLO detector
     

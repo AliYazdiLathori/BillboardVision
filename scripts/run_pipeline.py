@@ -29,7 +29,7 @@ from src.tracking.deep_sort.tracker import Tracker
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
-def resolve_device(device):
+def resolve_device(device: str | int) -> str | int:
     if device == "auto":
         return 0 if torch.cuda.is_available() else "cpu"
     return device
@@ -76,9 +76,16 @@ def main():
         )
         tracker = Tracker(metric, max_age=sample_rate * TRACK_MAX_AGE)
 
+        shadow_observer = ShadowObserver(
+            frame_size=(
+                int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+            )
+        )
         metadata = {
             "video": str(source),
             "is_camera": is_cam,
+            "analysis": shadow_observer.metadata,
             "detector": model_path.name,
             "pose_model": pose_path.name,
             "detection": {
@@ -105,17 +112,6 @@ def main():
         print(f"CSV results: {storage.result_directory}")
 
         start_time = time.time()
-        shadow_observer = ShadowObserver(
-            ROOT_DIR,
-            run_name=run_name,
-            frame_size=(
-                int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-            ),
-            fps=None if is_cam else cap.get(cv2.CAP_PROP_FPS),
-            video_path=str(source),
-        )
-        resources.callback(shadow_observer.close)
         resources.callback(cv2.destroyAllWindows)
         processing_fps = video_process(
             cap, FRAME_SIZE, encoder, tracker, storage,

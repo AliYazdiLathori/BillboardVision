@@ -113,6 +113,7 @@ class CSVStorageTests(unittest.TestCase):
                 self.assertTrue(storage.crowd_file.closed)
                 self.assertTrue(storage.movement_file.closed)
                 self.assertTrue(storage.video_info_file.closed)
+                self.assertTrue(storage.analysis_file.closed)
                 rows = read_csv(storage.crowd_file_path)
                 self.assertEqual(rows[1], ["1", "3"])
                 meta = json.loads(storage.metadata_path.read_text())
@@ -134,7 +135,7 @@ class PipelineStorageTests(unittest.TestCase):
         modules = {name: Mock() for name in (
             "cv2", "torch", "src.analysis.body_orientation",
             "src.analysis.pose_estimate", "src.detection.yolo_detector",
-            "src.processing.shadow_mode", "src.processing.video_process",
+            "src.processing.video_process",
             "src.tracking.deep_sort", "src.tracking.deep_sort.tracker",
         )}
         modules["src.config.setting"] = Mock(
@@ -155,6 +156,34 @@ class PipelineStorageTests(unittest.TestCase):
         self.cap = self.pipeline.cv2.VideoCapture.return_value
         self.cap.get.return_value = 30
         self.csv_dir = self.root / "results" / "csv"
+
+    def test_auto_device_selection(self):
+        cuda = self.pipeline.torch.cuda
+        for cuda_available, expected in ((True, 0), (False, "cpu")):
+            with self.subTest(cuda_available=cuda_available):
+                cuda.is_available.return_value = cuda_available
+                self.assertEqual(self.pipeline.resolve_device("auto"), expected)
+
+    def test_explicit_device_selection(self):
+        for device in ("cpu", 0, 1, "cuda:0"):
+            self.assertEqual(self.pipeline.resolve_device(device), device)
+        self.pipeline.torch.cuda.is_available.assert_not_called()
+
+    def test_detector_passes_cpu_and_gpu_to_model(self):
+        spec = importlib.util.find_spec("src.detection.yolo_detector")
+        detector_module = importlib.util.module_from_spec(spec)
+        ultralytics = Mock()
+        with patch.dict(sys.modules, {
+            "ultralytics": ultralytics,
+            "src.config.setting": Mock(MIN_CONF=0.25),
+        }):
+            spec.loader.exec_module(detector_module)
+
+        model_path = self.root / "models" / "pretrained" / "det.pt"
+        for device in ("cpu", 0):
+            with self.subTest(device=device):
+                detector_module.create_yolo_detector(str(model_path), device)
+                ultralytics.YOLO.return_value.to.assert_called_with(device)
 
     def test_unopened_video_does_not_create_storage(self):
         self.cap.isOpened.return_value = False
@@ -183,7 +212,7 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertTrue(storage.closed)
         meta = json.loads(storage.metadata_path.read_text())
         self.assertEqual(meta["status"], "failed")
-        self.pipeline.ShadowObserver.return_value.close.assert_called_once()
+        self.assertTrue(storage.analysis_file.closed)
         self.cap.release.assert_called_once()
 
     def test_pipeline_records_configured_values(self):
@@ -198,4 +227,7 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertEqual(meta["detection"]["nms_threshold"], 0.3)
         self.assertEqual(meta["processing"]["sampling_rate"], 5)
         self.assertEqual(meta["tracking"]["max_age_seconds"], 3)
+        self.assertEqual(meta["analysis"]["frame_size"], [30, 30])
+        self.assertTrue(storage.analysis_file_path.is_file())
+        self.assertFalse((self.root / "results" / "shadow").exists())
         self.assertEqual(len(read_csv(storage.video_info_file_path)), 2)

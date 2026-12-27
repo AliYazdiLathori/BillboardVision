@@ -1,5 +1,6 @@
-import time
 import datetime
+import math
+import time
 
 import imutils
 import cv2
@@ -26,6 +27,18 @@ from src.config.setting import (
 
 IS_CAM = VIDEO_CONFIG["IS_CAM"]
 
+
+def calculate_sample_time(
+    frame_index: int,
+    source_fps: float | None,
+    camera_start: float | None,
+) -> float:
+    """Return elapsed seconds for a camera or a constant-rate video."""
+    if camera_start is not None:
+        return time.monotonic() - camera_start
+    if source_fps is None or not math.isfinite(source_fps) or source_fps <= 0:
+        raise ValueError("A recording requires a positive, finite frame rate")
+    return frame_index / source_fps
 
 
 def _record_movement_data(storage, movement):
@@ -69,42 +82,19 @@ def resize_for_display(frame, max_width, max_height):
 
 def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estimator,body_orientation_estimator,shadow_observer=None):
 
-    t0 = None
-
-
+    camera_start = None
+    source_fps = None
     if IS_CAM:
-
-        VID_FPS = None
-        DATA_RECORD_FRAME = 1
-        t0 = time.time()
-
-
+        camera_start = time.monotonic()
+        record_interval = 1
     else:
-
-        VID_FPS = cap.get(cv2.CAP_PROP_FPS)
-
-        if VID_FPS <= 0:
-            VID_FPS = 30
-
-        DATA_RECORD_FRAME = int(
-            VID_FPS / DATA_RECORD_RATE
-        )
-
-
-
-    def calculate_FPS():
-
-        nonlocal VID_FPS
-
-        if t0 is not None:
-
-            t1 = time.time() - t0
-
-            if t1 > 0:
-
-                VID_FPS = frame_count / t1
-
-
+        reported_fps = cap.get(cv2.CAP_PROP_FPS)
+        if reported_fps is None or not math.isfinite(reported_fps):
+            raise ValueError("Missing or non-finite source FPS")
+        source_fps = float(reported_fps)
+        if source_fps <= 0:
+            source_fps = 30.0
+        record_interval = int(source_fps / DATA_RECORD_RATE)
 
     frame_count = 0
     display_frame_count = 0
@@ -137,12 +127,14 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
 
 
         # Process only selected frames
-        if frame_count % DATA_RECORD_FRAME != 0:
-
+        if frame_count % record_interval != 0:
             continue
 
-
-
+        # Timestamp the sample before resizing and inference.
+        frame_index = frame_count - 1
+        sample_time_s = calculate_sample_time(
+            frame_index, source_fps, camera_start
+        )
         display_frame_count += 1
 
 
@@ -236,21 +228,12 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
                 )
                 track.body_orientation = None
 
-        # Shadow mode: write down what every cheap gate says about every person.
-        # It only writes numbers to a file and never changes what the pipeline does.
-        # frame_count counts from 1, so the 0-based frame index is frame_count - 1.
+        # Gate results are diagnostics only. Keep all tracks for later stages.
         if shadow_observer is not None:
-            if IS_CAM:
-                shadow_time_s = time.time() - t0
-            else:
-                shadow_time_s = (frame_count - 1) / VID_FPS
-            
-            shadow_observer.observe(
-                frame_count - 1,
-                shadow_time_s,
-                humans_detected,
-                original_frame.shape
+            rows = shadow_observer.observe(
+                frame_index, sample_time_s, humans_detected, original_frame.shape
             )
+            storage.save_analysis(rows)
 
         #visualize pose detection
         frame = draw_pose_batch(original_frame,humans_detected)
@@ -368,10 +351,9 @@ def video_process(cap,frame_size,encoder,tracker,storage,detector_obj,pose_estim
     exit_time = datetime.datetime.now() if IS_CAM else frame_count
     _end_video(tracker, exit_time, storage, exit_reason)
 
-    if VID_FPS is None:
-        calculate_FPS()
-
     cv2.destroyAllWindows()
 
-
-    return VID_FPS
+    if camera_start is not None:
+        elapsed = time.monotonic() - camera_start
+        return frame_count / elapsed if elapsed > 0 else None
+    return source_fps
