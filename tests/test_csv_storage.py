@@ -280,6 +280,37 @@ class PipelineStorageTests(unittest.TestCase):
         self.cap.release.assert_called_once()
         self.assertFalse(self.csv_dir.exists())
 
+    def test_invalid_fps_stops_before_loading_models_or_creating_files(self):
+        self.cap.get.return_value = 0
+        with self.assertRaisesRegex(ValueError, "source FPS"):
+            self.pipeline.main()
+        self.pipeline.create_yolo_detector.assert_not_called()
+        self.cap.release.assert_called_once()
+        self.assertFalse(self.csv_dir.exists())
+
+    def test_variable_intervals_do_not_claim_a_fixed_csv_stride(self):
+        self.cap.get.return_value = 24
+        self.pipeline.main()
+        storage = self.pipeline.video_process.call_args.args[3]
+        sampler = self.pipeline.video_process.call_args.kwargs["sampler"]
+        self.assertEqual(sampler.source_fps, 24)
+        self.assertEqual(sampler.sample_rate, 5)
+        header, info = read_csv(storage.video_info_file_path)
+        self.assertEqual(info[header.index("Data Record Frame")], "")
+        self.assertEqual(float(info[header.index("Video FPS")]), 24)
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 15)
+
+    def test_slow_video_caps_sampling_rate_for_metadata_and_tracker(self):
+        self.cap.get.return_value = 2.5
+        self.pipeline.main()
+        storage = self.pipeline.video_process.call_args.args[3]
+        processing = json.loads(storage.metadata_path.read_text())["processing"]
+        self.assertEqual(processing["target_sampling_rate"], 5)
+        self.assertEqual(processing["sampling_rate"], 2.5)
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 8)
+        header, info = read_csv(storage.video_info_file_path)
+        self.assertEqual(info[header.index("Data Record Frame")], "1")
+
     def test_encoder_failure_preserves_existing_run(self):
         with CSVStorage(self.root) as prior:
             prior.save_crowd(
@@ -325,6 +356,9 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertEqual(meta["detection"]["nms"], "ultralytics")
         self.assertNotIn("nms_threshold", meta["detection"])
         self.assertEqual(meta["processing"]["sampling_rate"], 5)
+        self.assertEqual(meta["processing"]["sampling_mode"], "timestamp")
+        self.assertEqual(meta["processing"]["source_fps"], 30)
+        self.assertEqual(meta["processing"]["target_sampling_rate"], 5)
         self.assertEqual(meta["tracking"]["max_age_seconds"], 3)
         self.assertEqual(meta["analysis"]["frame_size"], [1920, 1080])
         self.assertEqual(meta["processing"]["frame_width"], 1920)
@@ -333,3 +367,4 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertFalse((self.root / "results" / "shadow").exists())
         header, info = read_csv(storage.video_info_file_path)
         self.assertEqual(info[header.index("Frame Size")], "1920")
+        self.assertEqual(info[header.index("Data Record Frame")], "6")
