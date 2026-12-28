@@ -45,6 +45,18 @@ The recordings were made near the intended upper edge of a hypothetical sign. Ca
 | Distance and sign intersection | Known Unity geometry | Real-world metric accuracy unverified |
 | Likely viewing episodes | Held-out scripted scenes | Real audience accuracy unknown |
 
-**Completion criterion** — Deliver a reproducible crossing-count report, a Unity test suite and a separate simulated viewing report. Leave real viewer count and viewing rate unavailable. If representative labeled footage becomes available later, evaluate it independently before claiming real viewing accuracy. No field pilot is required to complete this prototype.
+**Completion criterion for Stages 1–5** — Deliver a reproducible crossing-count report, a Unity test suite and a separate simulated viewing report. Leave real viewer count and viewing rate unavailable. If representative labeled footage becomes available later, evaluate it independently before claiming real viewing accuracy. No field pilot is required to complete this prototype.
+
+## 6 · Profile and optimize the pipeline | After the first deliverable
+
+Until this stage, collect overall processing statistics only. Use development clips for optimization and keep the reserved evaluation recordings out of tuning.
+
+- [ ] Establish a repeatable baseline on quiet and crowded scenes. Record hardware, model versions, resolution, sampling rate and preview settings. Measure processed samples per second, video seconds covered per second of execution, latency per sample and peak GPU memory.
+- [ ] Add optional component-level profiling for decoding, detection, appearance feature extraction, tracking, pose estimation, orientation analysis, visualization and CSV writing. Separate startup and warm-up from steady processing.
+- [ ] Account for asynchronous CUDA execution. Use GPU events to time GPU work and a monotonic clock for CPU work and elapsed time. Measure profiling overhead by repeating the run with profiling disabled.
+- [ ] Optimize the largest measured bottleneck first. Change one variable at a time and repeat the same clips. If a filtering rule skips expensive inference, record how often it fires and which observations it would exclude.
+- [ ] Compare results with profiling disabled. Check frame selection, timestamps, missed and duplicate crossings, and track continuity. Evaluate any effect on viewing episodes separately in Unity.
+
+**Completion criterion** — Document a reproducible before-and-after comparison with speed, memory use and accuracy metrics. Explain which changes were kept or rejected and why. Retain the baseline if no change offers a worthwhile improvement.
 
 Week ranges are estimates for one developer. The footage has not been inspected for this plan.
