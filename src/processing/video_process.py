@@ -9,7 +9,7 @@ import tkinter as tk
 from src.processing.sampling import RecordingSampler
 from src.tracking.tracking import detect_human
 from src.utils.colors import RGB_COLORS
-from src.utils.progress import progress
+from src.utils.progress import ProcessingStats, progress
 from src.utils.pose_visualizer import draw_pose_batch
 
 
@@ -107,7 +107,7 @@ def video_process(
     cap, encoder, tracker, storage, detector_obj, pose_estimator,
     body_orientation_estimator, shadow_observer=None,
     *, sampler: RecordingSampler | None = None,
-):
+) -> ProcessingStats:
     preview_bounds = _preview_bounds() if SHOW_PROCESSING_OUTPUT else None
     if IS_CAM:
         camera_start = time.monotonic()
@@ -120,7 +120,8 @@ def video_process(
         source_fps = sampler.source_fps
 
     frame_count = 0
-    display_frame_count = 0
+    processed_frames = 0
+    started = time.perf_counter()
 
     while True:
         ret, original_frame = cap.read()
@@ -137,7 +138,7 @@ def video_process(
         if sampler is not None and not sampler.is_due(sample_time_s):
             continue
 
-        display_frame_count += 1
+        processed_frames += 1
         record_time = datetime.datetime.now() if IS_CAM else frame_count
 
         humans_detected, expired, associations = detect_human(
@@ -281,7 +282,7 @@ def video_process(
 
         else:
 
-            progress(display_frame_count)
+            progress(processed_frames)
 
 
 
@@ -295,7 +296,10 @@ def video_process(
 
     cv2.destroyAllWindows()
 
-    if camera_start is not None:
-        elapsed = time.monotonic() - camera_start
-        return frame_count / elapsed if elapsed > 0 else None
-    return source_fps
+    return ProcessingStats(
+        decoded_frames=frame_count,
+        processed_frames=processed_frames,
+        elapsed_seconds=time.perf_counter() - started,
+        source_fps=source_fps,
+        exit_reason=exit_reason,
+    )

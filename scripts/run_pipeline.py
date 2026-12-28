@@ -28,6 +28,7 @@ from src.processing.video_process import video_process
 from src.tracking.deep_sort import generate_detections as gdet
 from src.tracking.deep_sort import nn_matching
 from src.tracking.deep_sort.tracker import Tracker
+from src.utils.progress import format_processing_summary
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -122,7 +123,7 @@ def main():
 
         start_time = time.time()
         resources.callback(cv2.destroyAllWindows)
-        processing_fps = video_process(
+        stats = video_process(
             cap, encoder, tracker, storage,
             detector_obj=detector,
             pose_estimator=pose_estimator,
@@ -132,15 +133,11 @@ def main():
         )
 
         end_time = time.time()
-        process_time = end_time - start_time
-        print("Time elapsed: ", process_time)
         if sampler is None:
-            print("Processed FPS: ", processing_fps)
-            fps = processing_fps
+            fps = stats.processing_throughput
             record_frame = 1
         else:
             frame_count = cap.get(cv2.CAP_PROP_FRAME_COUNT)
-            print("Processed FPS: ", round(frame_count / process_time, 2))
             fps = sampler.source_fps
             record_frame = sampler.frame_interval
             start_time = VIDEO_CONFIG["START_TIME"]
@@ -156,6 +153,10 @@ def main():
             START_TIME=start_time,
             END_TIME=end_time,
         )
+
+    # Start on a fresh line after the in-place progress indicator.
+    print()
+    print(format_processing_summary(stats, None if is_cam else DATA_RECORD_RATE))
 
 
 if __name__ == "__main__":

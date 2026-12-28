@@ -4,11 +4,13 @@ import json
 import sys
 import unittest
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from src.database.csv_storage import CSVStorage
+from src.utils.progress import ProcessingStats
 
 
 def read_csv(path):
@@ -217,6 +219,10 @@ class PipelineStorageTests(unittest.TestCase):
             spec.loader.exec_module(self.pipeline)
         self.pipeline_imports = [call.args[0] for call in imports.call_args_list]
         self.pipeline.ROOT_DIR = self.root
+        self.pipeline.video_process.return_value = ProcessingStats(
+            decoded_frames=30, processed_frames=5, elapsed_seconds=0.5,
+            source_fps=30, exit_reason="video_end",
+        )
         self.cap = self.pipeline.cv2.VideoCapture.return_value
         self.cap.get.return_value = 30
         self.csv_dir = self.root / "results" / "csv"
@@ -227,6 +233,27 @@ class PipelineStorageTests(unittest.TestCase):
             self.pipeline_imports.index("torchvision"),
             self.pipeline_imports.index("src.tracking.deep_sort"),
         )
+
+    def test_terminal_summary_uses_actual_counts_on_user_stop(self):
+        # The file advertises 30 frames, but only 13 were decoded before q.
+        self.pipeline.video_process.return_value = ProcessingStats(
+            decoded_frames=13, processed_frames=3, elapsed_seconds=0.5,
+            source_fps=30, exit_reason="user_stop",
+        )
+        with patch("sys.stdout", new_callable=StringIO) as output:
+            self.pipeline.main()
+        text = output.getvalue()
+        self.assertEqual(text.count("Processing Summary"), 1)
+        self.assertNotIn("Processed FPS:", text)
+        lines = [" ".join(line.split()) for line in text.splitlines()]
+        for expected in (
+            "Source FPS 30.000", "Target sampling rate 5.00 FPS",
+            "Decoded frames 13", "Processed frames 3", "Skipped frames 10",
+            "Video covered 0.43 s", "Execution time 0.50 s",
+            "Source throughput 26.00 FPS", "Processing throughput 6.00 FPS",
+            "Real-time speed 0.87x", "Exit reason user_stop",
+        ):
+            self.assertIn(expected, lines)
 
     def test_auto_device_selection(self):
         cuda = self.pipeline.torch.cuda

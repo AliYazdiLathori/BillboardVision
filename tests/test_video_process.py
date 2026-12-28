@@ -17,6 +17,7 @@ from src.database.csv_storage import CSVStorage
 from src.processing.shadow_mode import ShadowObserver
 from src.tracking.deep_sort.nn_matching import NearestNeighborDistanceMetric
 from src.tracking.deep_sort.tracker import Tracker
+from src.utils.progress import format_processing_summary
 
 
 class VideoProcessTests(unittest.TestCase):
@@ -74,7 +75,7 @@ class VideoProcessTests(unittest.TestCase):
 
         with TemporaryDirectory() as root:
             with CSVStorage(Path(root)) as storage:
-                self.video.video_process(
+                self.stats = self.video.video_process(
                     self.cap, self.encoder, self.tracker, storage,
                     self.detector, pose, body,
                     shadow_observer=observer,
@@ -95,6 +96,31 @@ class VideoProcessTests(unittest.TestCase):
         self.assertEqual(row["frame_index"], "0")
         self.assertEqual(float(row["time_s"]), 0.0)
         self.assertEqual(self.crowd[0]["Time"], "1")
+
+    def test_summary_counts_unsampled_tail_and_measures_elapsed_time(self):
+        with patch.object(self.video.time, "perf_counter", side_effect=[10, 10.5]):
+            self.run_clip(8)
+        self.assertEqual(self.stats.decoded_frames, 8)
+        self.assertEqual(self.stats.processed_frames, len(self.crowd))
+        self.assertEqual(self.stats.skipped_frames, 4)
+        self.assertEqual(self.stats.elapsed_seconds, 0.5)
+        self.assertEqual(self.stats.video_seconds, 0.8)
+        self.assertEqual(self.stats.source_throughput, 16)
+        self.assertEqual(self.stats.processing_throughput, 8)
+        self.assertEqual(self.stats.realtime_speed, 1.6)
+        self.assertEqual(self.stats.exit_reason, "video_end")
+
+    def test_empty_input_and_zero_elapsed_time_do_not_divide_by_zero(self):
+        with patch.object(self.video.time, "perf_counter", return_value=10):
+            self.run_clip(0)
+        self.assertEqual(self.stats.decoded_frames, 0)
+        self.assertEqual(self.stats.processed_frames, 0)
+        self.assertEqual(self.stats.video_seconds, 0)
+        self.assertIsNone(self.stats.source_throughput)
+        self.assertIsNone(self.stats.processing_throughput)
+        self.assertIsNone(self.stats.realtime_speed)
+        summary = format_processing_summary(self.stats, 5)
+        self.assertEqual(summary.count("N/A"), 3)
 
     def test_24_fps_uses_first_frame_at_or_after_each_deadline(self):
         self.cap.get.return_value = 24
@@ -284,8 +310,9 @@ class VideoProcessTests(unittest.TestCase):
         observer = Mock()
         observer.observe.return_value = []
         clock = Mock()
-        # Camera start, two samples, then the end of processing.
-        clock.monotonic.side_effect = [20.0, 20.25, 21.0, 22.0]
+        # Capture timestamps and elapsed processing time use separate clocks.
+        clock.monotonic.side_effect = [20.0, 20.25, 21.0]
+        clock.perf_counter.side_effect = [30.0, 32.0]
         with (
             patch.object(self.video, "IS_CAM", True),
             patch.object(self.video, "time", clock),
@@ -293,6 +320,15 @@ class VideoProcessTests(unittest.TestCase):
             self.run_clip(2, observer)
         samples = [call.args[:2] for call in observer.observe.call_args_list]
         self.assertEqual(samples, [(0, 0.25), (1, 1.0)])
+        self.assertEqual(self.stats.processed_frames, 2)
+        self.assertEqual(self.stats.skipped_frames, 0)
+        self.assertEqual(self.stats.processing_throughput, 1.0)
+        self.assertIsNone(self.stats.source_fps)
+        self.assertIsNone(self.stats.video_seconds)
+        self.assertIsNone(self.stats.realtime_speed)
+        summary = format_processing_summary(self.stats, None)
+        self.assertIn("every frame", summary)
+        self.assertEqual(summary.count("N/A"), 3)
         self.assertEqual([
             (int(row["frame_index"]), float(row["time_s"]))
             for row in self.observations
@@ -366,6 +402,11 @@ class VideoProcessTests(unittest.TestCase):
         self.assertEqual(row["Last observed time"], "5")
         self.assertEqual(row["Exit reason"], "user_stop")
         self.assertEqual(self.cap.read.call_count, 7)
+        self.assertEqual(self.stats.exit_reason, "user_stop")
+        self.assertEqual(self.stats.decoded_frames, 7)
+        self.assertEqual(self.stats.processed_frames, 4)
+        self.assertEqual(self.stats.skipped_frames, 3)
+        self.assertEqual(self.stats.video_seconds, 0.7)
         self.assertEqual(
             [r["frame_index"] for r in self.crowd], ["0", "2", "4", "6"]
         )
