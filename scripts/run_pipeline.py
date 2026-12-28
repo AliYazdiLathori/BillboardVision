@@ -1,4 +1,5 @@
 import datetime
+import math
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -21,11 +22,13 @@ from src.config.setting import (
 )
 from src.database.csv_storage import CSVStorage
 from src.detection.yolo_detector import create_yolo_detector
+from src.processing.sampling import RecordingSampler
 from src.processing.shadow_mode import ShadowObserver
 from src.processing.video_process import video_process
 from src.tracking.deep_sort import generate_detections as gdet
 from src.tracking.deep_sort import nn_matching
 from src.tracking.deep_sort.tracker import Tracker
+from src.utils.progress import format_processing_summary
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -54,6 +57,13 @@ def main():
         if not cap.isOpened():
             raise ValueError(f"Cannot open video source: {source}")
 
+        sampler = None
+        if is_cam:
+            sample_rate = VIDEO_CONFIG["CAM_APPROX_FPS"]
+        else:
+            sampler = RecordingSampler(cap.get(cv2.CAP_PROP_FPS), DATA_RECORD_RATE)
+            sample_rate = sampler.sample_rate
+
         device = resolve_device(YOLO_CONFIG.get("DEVICE", "cpu"))
         pose_device = resolve_device(POSE_CONFIG.get("DEVICE", "cpu"))
         print(f"Loading {model_path.name}...")
@@ -68,14 +78,12 @@ def main():
 
         max_cosine_distance = 0.7
         nn_budget = None
-        sample_rate = (
-            VIDEO_CONFIG["CAM_APPROX_FPS"] if is_cam else DATA_RECORD_RATE
-        )
         encoder = gdet.create_box_encoder(encoder_path, batch_size=1)
         metric = nn_matching.NearestNeighborDistanceMetric(
             "cosine", max_cosine_distance, nn_budget
         )
-        tracker = Tracker(metric, max_age=sample_rate * TRACK_MAX_AGE)
+        # Deep SORT's matching cascade requires an integer sample count.
+        tracker = Tracker(metric, max_age=math.ceil(sample_rate * TRACK_MAX_AGE))
 
         frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -101,7 +109,10 @@ def main():
             "processing": {
                 "frame_width": frame_width,
                 "frame_height": frame_height,
-                "sampling_rate": None if is_cam else DATA_RECORD_RATE,
+                "sampling_mode": "every_frame" if is_cam else "timestamp",
+                "target_sampling_rate": None if is_cam else DATA_RECORD_RATE,
+                "sampling_rate": None if is_cam else sample_rate,
+                "source_fps": sampler.source_fps if sampler is not None else None,
                 "camera_approx_fps": sample_rate if is_cam else None,
             },
         }
@@ -112,26 +123,23 @@ def main():
 
         start_time = time.time()
         resources.callback(cv2.destroyAllWindows)
-        processing_fps = video_process(
+        stats = video_process(
             cap, encoder, tracker, storage,
             detector_obj=detector,
             pose_estimator=pose_estimator,
             body_orientation_estimator=body_orientation,
             shadow_observer=shadow_observer,
+            sampler=sampler,
         )
 
         end_time = time.time()
-        process_time = end_time - start_time
-        print("Time elapsed: ", process_time)
-        if is_cam:
-            print("Processed FPS: ", processing_fps)
-            fps = processing_fps
+        if sampler is None:
+            fps = stats.processing_throughput
             record_frame = 1
         else:
             frame_count = cap.get(cv2.CAP_PROP_FRAME_COUNT)
-            print("Processed FPS: ", round(frame_count / process_time, 2))
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            record_frame = int(fps / DATA_RECORD_RATE)
+            fps = sampler.source_fps
+            record_frame = sampler.frame_interval
             start_time = VIDEO_CONFIG["START_TIME"]
             duration = datetime.timedelta(seconds=round(frame_count / fps))
             end_time = start_time + duration
@@ -145,6 +153,10 @@ def main():
             START_TIME=start_time,
             END_TIME=end_time,
         )
+
+    # Start on a fresh line after the in-place progress indicator.
+    print()
+    print(format_processing_summary(stats, None if is_cam else DATA_RECORD_RATE))
 
 
 if __name__ == "__main__":

@@ -4,11 +4,13 @@ import json
 import sys
 import unittest
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from src.database.csv_storage import CSVStorage
+from src.utils.progress import ProcessingStats
 
 
 def read_csv(path):
@@ -217,6 +219,10 @@ class PipelineStorageTests(unittest.TestCase):
             spec.loader.exec_module(self.pipeline)
         self.pipeline_imports = [call.args[0] for call in imports.call_args_list]
         self.pipeline.ROOT_DIR = self.root
+        self.pipeline.video_process.return_value = ProcessingStats(
+            decoded_frames=30, processed_frames=5, elapsed_seconds=0.5,
+            source_fps=30, exit_reason="video_end",
+        )
         self.cap = self.pipeline.cv2.VideoCapture.return_value
         self.cap.get.return_value = 30
         self.csv_dir = self.root / "results" / "csv"
@@ -227,6 +233,27 @@ class PipelineStorageTests(unittest.TestCase):
             self.pipeline_imports.index("torchvision"),
             self.pipeline_imports.index("src.tracking.deep_sort"),
         )
+
+    def test_terminal_summary_uses_actual_counts_on_user_stop(self):
+        # The file advertises 30 frames, but only 13 were decoded before q.
+        self.pipeline.video_process.return_value = ProcessingStats(
+            decoded_frames=13, processed_frames=3, elapsed_seconds=0.5,
+            source_fps=30, exit_reason="user_stop",
+        )
+        with patch("sys.stdout", new_callable=StringIO) as output:
+            self.pipeline.main()
+        text = output.getvalue()
+        self.assertEqual(text.count("Processing Summary"), 1)
+        self.assertNotIn("Processed FPS:", text)
+        lines = [" ".join(line.split()) for line in text.splitlines()]
+        for expected in (
+            "Source FPS 30.000", "Target sampling rate 5.00 FPS",
+            "Decoded frames 13", "Processed frames 3", "Skipped frames 10",
+            "Video covered 0.43 s", "Execution time 0.50 s",
+            "Source throughput 26.00 FPS", "Processing throughput 6.00 FPS",
+            "Real-time speed 0.87x", "Exit reason user_stop",
+        ):
+            self.assertIn(expected, lines)
 
     def test_auto_device_selection(self):
         cuda = self.pipeline.torch.cuda
@@ -280,6 +307,37 @@ class PipelineStorageTests(unittest.TestCase):
         self.cap.release.assert_called_once()
         self.assertFalse(self.csv_dir.exists())
 
+    def test_invalid_fps_stops_before_loading_models_or_creating_files(self):
+        self.cap.get.return_value = 0
+        with self.assertRaisesRegex(ValueError, "source FPS"):
+            self.pipeline.main()
+        self.pipeline.create_yolo_detector.assert_not_called()
+        self.cap.release.assert_called_once()
+        self.assertFalse(self.csv_dir.exists())
+
+    def test_variable_intervals_do_not_claim_a_fixed_csv_stride(self):
+        self.cap.get.return_value = 24
+        self.pipeline.main()
+        storage = self.pipeline.video_process.call_args.args[3]
+        sampler = self.pipeline.video_process.call_args.kwargs["sampler"]
+        self.assertEqual(sampler.source_fps, 24)
+        self.assertEqual(sampler.sample_rate, 5)
+        header, info = read_csv(storage.video_info_file_path)
+        self.assertEqual(info[header.index("Data Record Frame")], "")
+        self.assertEqual(float(info[header.index("Video FPS")]), 24)
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 15)
+
+    def test_slow_video_caps_sampling_rate_for_metadata_and_tracker(self):
+        self.cap.get.return_value = 2.5
+        self.pipeline.main()
+        storage = self.pipeline.video_process.call_args.args[3]
+        processing = json.loads(storage.metadata_path.read_text())["processing"]
+        self.assertEqual(processing["target_sampling_rate"], 5)
+        self.assertEqual(processing["sampling_rate"], 2.5)
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 8)
+        header, info = read_csv(storage.video_info_file_path)
+        self.assertEqual(info[header.index("Data Record Frame")], "1")
+
     def test_encoder_failure_preserves_existing_run(self):
         with CSVStorage(self.root) as prior:
             prior.save_crowd(
@@ -325,6 +383,9 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertEqual(meta["detection"]["nms"], "ultralytics")
         self.assertNotIn("nms_threshold", meta["detection"])
         self.assertEqual(meta["processing"]["sampling_rate"], 5)
+        self.assertEqual(meta["processing"]["sampling_mode"], "timestamp")
+        self.assertEqual(meta["processing"]["source_fps"], 30)
+        self.assertEqual(meta["processing"]["target_sampling_rate"], 5)
         self.assertEqual(meta["tracking"]["max_age_seconds"], 3)
         self.assertEqual(meta["analysis"]["frame_size"], [1920, 1080])
         self.assertEqual(meta["processing"]["frame_width"], 1920)
@@ -333,3 +394,4 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertFalse((self.root / "results" / "shadow").exists())
         header, info = read_csv(storage.video_info_file_path)
         self.assertEqual(info[header.index("Frame Size")], "1920")
+        self.assertEqual(info[header.index("Data Record Frame")], "6")

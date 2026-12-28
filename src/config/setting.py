@@ -46,7 +46,7 @@ SHOW_PROCESSING_OUTPUT = True
 SHOW_DETECT = True
 # Data record
 DATA_RECORD = True
-# Data record rate (data record per frame)
+# Target samples per second for recordings, capped at the source FPS.
 DATA_RECORD_RATE = 5
 # Check for restricted entry
 RE_CHECK = False

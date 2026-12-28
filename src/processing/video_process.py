@@ -6,9 +6,10 @@ import cv2
 import tkinter as tk
 
 
+from src.processing.sampling import RecordingSampler
 from src.tracking.tracking import detect_human
 from src.utils.colors import RGB_COLORS
-from src.utils.progress import progress
+from src.utils.progress import ProcessingStats, progress
 from src.utils.pose_visualizer import draw_pose_batch
 
 
@@ -105,63 +106,39 @@ def resize_for_display(frame, max_width: int, max_height: int):
 def video_process(
     cap, encoder, tracker, storage, detector_obj, pose_estimator,
     body_orientation_estimator, shadow_observer=None,
-):
-
+    *, sampler: RecordingSampler | None = None,
+) -> ProcessingStats:
     preview_bounds = _preview_bounds() if SHOW_PROCESSING_OUTPUT else None
-    camera_start = None
-    source_fps = None
     if IS_CAM:
         camera_start = time.monotonic()
-        record_interval = 1
+        source_fps = None
+        sampler = None
     else:
-        reported_fps = cap.get(cv2.CAP_PROP_FPS)
-        if reported_fps is None or not math.isfinite(reported_fps):
-            raise ValueError("Missing or non-finite source FPS")
-        source_fps = float(reported_fps)
-        if source_fps <= 0:
-            source_fps = 30.0
-        record_interval = int(source_fps / DATA_RECORD_RATE)
+        camera_start = None
+        if sampler is None:
+            sampler = RecordingSampler(cap.get(cv2.CAP_PROP_FPS), DATA_RECORD_RATE)
+        source_fps = sampler.source_fps
 
     frame_count = 0
-    display_frame_count = 0
-
-
+    processed_frames = 0
+    started = time.perf_counter()
 
     while True:
-
-
         ret, original_frame = cap.read()
-
-
-
         if not ret:
             exit_reason = "video_end"
             break
 
-
-
+        # Keep the source timeline continuous, even on very long recordings.
+        frame_index = frame_count
         frame_count += 1
-
-
-
-        # Avoid integer overflow
-        if frame_count > 1000000:
-
-            frame_count = 0
-            display_frame_count = 0
-
-
-
-        # Process only selected frames
-        if frame_count % record_interval != 0:
-            continue
-
-        # Timestamp the sample before inference.
-        frame_index = frame_count - 1
         sample_time_s = calculate_sample_time(
             frame_index, source_fps, camera_start
         )
-        display_frame_count += 1
+        if sampler is not None and not sampler.is_due(sample_time_s):
+            continue
+
+        processed_frames += 1
         record_time = datetime.datetime.now() if IS_CAM else frame_count
 
         humans_detected, expired, associations = detect_human(
@@ -305,7 +282,7 @@ def video_process(
 
         else:
 
-            progress(display_frame_count)
+            progress(processed_frames)
 
 
 
@@ -319,7 +296,10 @@ def video_process(
 
     cv2.destroyAllWindows()
 
-    if camera_start is not None:
-        elapsed = time.monotonic() - camera_start
-        return frame_count / elapsed if elapsed > 0 else None
-    return source_fps
+    return ProcessingStats(
+        decoded_frames=frame_count,
+        processed_frames=processed_frames,
+        elapsed_seconds=time.perf_counter() - started,
+        source_fps=source_fps,
+        exit_reason=exit_reason,
+    )

@@ -3,6 +3,7 @@ import importlib.util
 import sys
 import unittest
 from datetime import datetime
+from itertools import repeat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -16,6 +17,7 @@ from src.database.csv_storage import CSVStorage
 from src.processing.shadow_mode import ShadowObserver
 from src.tracking.deep_sort.nn_matching import NearestNeighborDistanceMetric
 from src.tracking.deep_sort.tracker import Tracker
+from src.utils.progress import format_processing_summary
 
 
 class VideoProcessTests(unittest.TestCase):
@@ -44,7 +46,7 @@ class VideoProcessTests(unittest.TestCase):
         self.video.cv2.waitKey.return_value = -1
         self.video.progress = Mock()
         self.cap = Mock()
-        # 10 FPS at 5 samples/s processes frames 2, 4, 6, ...
+        # 10 FPS at 5 samples/s selects zero-based indices 0, 2, 4, ...
         self.cap.get.return_value = 10
         self.tracker = Tracker(
             NearestNeighborDistanceMetric("cosine", 0.7), max_age=1
@@ -73,7 +75,7 @@ class VideoProcessTests(unittest.TestCase):
 
         with TemporaryDirectory() as root:
             with CSVStorage(Path(root)) as storage:
-                self.video.video_process(
+                self.stats = self.video.video_process(
                     self.cap, self.encoder, self.tracker, storage,
                     self.detector, pose, body,
                     shadow_observer=observer,
@@ -88,8 +90,88 @@ class VideoProcessTests(unittest.TestCase):
             self.crowd = rows(storage.crowd_file_path)
             return rows(storage.movement_file_path)
 
+    def test_single_frame_clip_starts_at_zero(self):
+        self.run_clip(1)
+        (row,) = self.observations
+        self.assertEqual(row["frame_index"], "0")
+        self.assertEqual(float(row["time_s"]), 0.0)
+        self.assertEqual(self.crowd[0]["Time"], "1")
+
+    def test_summary_counts_unsampled_tail_and_measures_elapsed_time(self):
+        with patch.object(self.video.time, "perf_counter", side_effect=[10, 10.5]):
+            self.run_clip(8)
+        self.assertEqual(self.stats.decoded_frames, 8)
+        self.assertEqual(self.stats.processed_frames, len(self.crowd))
+        self.assertEqual(self.stats.skipped_frames, 4)
+        self.assertEqual(self.stats.elapsed_seconds, 0.5)
+        self.assertEqual(self.stats.video_seconds, 0.8)
+        self.assertEqual(self.stats.source_throughput, 16)
+        self.assertEqual(self.stats.processing_throughput, 8)
+        self.assertEqual(self.stats.realtime_speed, 1.6)
+        self.assertEqual(self.stats.exit_reason, "video_end")
+
+    def test_empty_input_and_zero_elapsed_time_do_not_divide_by_zero(self):
+        with patch.object(self.video.time, "perf_counter", return_value=10):
+            self.run_clip(0)
+        self.assertEqual(self.stats.decoded_frames, 0)
+        self.assertEqual(self.stats.processed_frames, 0)
+        self.assertEqual(self.stats.video_seconds, 0)
+        self.assertIsNone(self.stats.source_throughput)
+        self.assertIsNone(self.stats.processing_throughput)
+        self.assertIsNone(self.stats.realtime_speed)
+        summary = format_processing_summary(self.stats, 5)
+        self.assertEqual(summary.count("N/A"), 3)
+
+    def test_24_fps_uses_first_frame_at_or_after_each_deadline(self):
+        self.cap.get.return_value = 24
+        self.run_clip(240)
+        # ceil(n * 24 / 5), computed independently using integer arithmetic.
+        expected = [(n * 24 + 4) // 5 for n in range(50)]
+        self.assertEqual([int(r["frame_index"]) for r in self.crowd], expected)
+        self.assertEqual(self.detector.detect.call_count, 50)
+        self.assertEqual(float(self.crowd[1]["time_s"]), 5 / 24)
+        self.assertEqual(self.crowd[15]["frame_index"], "72")
+
+    def test_fractional_fps_matches_afternoon_recording(self):
+        fps = 29.994569427415378
+        self.cap.get.return_value = fps
+        self.run_clip(1819)
+        self.assertEqual(len(self.crowd), 304)
+        for n, row in enumerate(self.crowd):
+            index = int(row["frame_index"])
+            self.assertLess((index - 1) / fps, n / 5)
+            self.assertGreaterEqual(index / fps, n / 5)
+            self.assertEqual(float(row["time_s"]), index / fps)
+
+    def test_slow_sources_process_each_frame_once(self):
+        for fps in (2.5, 5):
+            with self.subTest(fps=fps):
+                self.cap.get.return_value = fps
+                self.run_clip(8, samples=[([], [], [])] * 8)
+                self.assertEqual(self.detector.detect.call_count, 8)
+                self.assertEqual(
+                    [int(r["frame_index"]) for r in self.crowd], list(range(8))
+                )
+
+    def test_source_timeline_survives_a_million_frames(self):
+        # A high synthetic FPS keeps the test to two inference calls.
+        self.cap.get.return_value = 1_000_000
+        frames = repeat((True, np.zeros((2, 2, 3), dtype=np.uint8)), 1_000_001)
+        self.cap.read = lambda: next(frames, (False, None))
+        detector = Mock()
+        detector.detect.return_value = ([], [], [])
+        storage = Mock()
+        with patch.object(self.video, "DATA_RECORD_RATE", 1):
+            self.video.video_process(
+                self.cap, Mock(), self.tracker, storage, detector, Mock(), Mock()
+            )
+        self.assertEqual(
+            [call.kwargs["frame_index"] for call in storage.save_crowd.call_args_list],
+            [0, 1_000_000],
+        )
+
     def test_crowd_includes_empty_frames_and_skips_unsampled_frames(self):
-        self.run_clip(7, samples=[([], [], [])] * 3)
+        self.run_clip(6, samples=[([], [], [])] * 3)
         self.assertEqual(self.observations, [])
         self.assertEqual(self.crowd, [
             {
@@ -98,7 +180,7 @@ class VideoProcessTests(unittest.TestCase):
                 "detection_count": "0", "tentative_count": "0",
                 "confirmed_count": "0",
             }
-            for index in (1, 3, 5)
+            for index in (0, 2, 4)
         ])
 
     def test_crowd_counts_match_observations_for_each_frame(self):
@@ -129,7 +211,7 @@ class VideoProcessTests(unittest.TestCase):
         (movement,) = self.run_clip(10)
         self.assertEqual(len(self.observations), 3)
         for row, index, state in zip(
-            self.observations, [1, 3, 5], ["tentative", "tentative", "confirmed"],
+            self.observations, [0, 2, 4], ["tentative", "tentative", "confirmed"],
             strict=True,
         ):
             self.assertEqual(row["track_id"], movement["Track ID"])
@@ -157,12 +239,12 @@ class VideoProcessTests(unittest.TestCase):
         measurements = [
             (row["track_id"], row["frame_index"], float(row["detection_confidence"]),
              tuple(float(row[k]) for k in ("x1", "y1", "x2", "y2")))
-            for row in self.observations if int(row["frame_index"]) >= 7
+            for row in self.observations if int(row["frame_index"]) >= 6
         ]
         self.assertCountEqual(measurements, [
-            ("1", "7", 0.95, (12, 20, 32, 100)),
-            ("2", "7", 0.72, (48, 20, 68, 100)),
-            ("1", "9", 0.87, (14, 20, 34, 100)),
+            ("1", "6", 0.95, (12, 20, 32, 100)),
+            ("2", "6", 0.72, (48, 20, 68, 100)),
+            ("1", "8", 0.87, (14, 20, 34, 100)),
         ])
 
     def test_discarded_tentative_detection_remains_in_observations(self):
@@ -171,7 +253,7 @@ class VideoProcessTests(unittest.TestCase):
         self.assertEqual(self.tracker.tracks, [])
         (row,) = self.observations
         self.assertEqual(row["track_state"], "tentative")
-        self.assertEqual(row["frame_index"], "1")
+        self.assertEqual(row["frame_index"], "0")
 
     def test_disabled_recording_skips_crowd_and_observation_rows(self):
         with patch.object(self.video, "DATA_RECORD", False):
@@ -222,14 +304,15 @@ class VideoProcessTests(unittest.TestCase):
         observer.observe.return_value = []
         self.run_clip(6, observer)
         samples = [call.args[:2] for call in observer.observe.call_args_list]
-        self.assertEqual(samples, [(1, 0.1), (3, 0.3), (5, 0.5)])
+        self.assertEqual(samples, [(0, 0.0), (2, 0.2), (4, 0.4)])
 
     def test_camera_samples_use_elapsed_monotonic_time(self):
         observer = Mock()
         observer.observe.return_value = []
         clock = Mock()
-        # Camera start, two samples, then the end of processing.
-        clock.monotonic.side_effect = [20.0, 20.25, 21.0, 22.0]
+        # Capture timestamps and elapsed processing time use separate clocks.
+        clock.monotonic.side_effect = [20.0, 20.25, 21.0]
+        clock.perf_counter.side_effect = [30.0, 32.0]
         with (
             patch.object(self.video, "IS_CAM", True),
             patch.object(self.video, "time", clock),
@@ -237,6 +320,15 @@ class VideoProcessTests(unittest.TestCase):
             self.run_clip(2, observer)
         samples = [call.args[:2] for call in observer.observe.call_args_list]
         self.assertEqual(samples, [(0, 0.25), (1, 1.0)])
+        self.assertEqual(self.stats.processed_frames, 2)
+        self.assertEqual(self.stats.skipped_frames, 0)
+        self.assertEqual(self.stats.processing_throughput, 1.0)
+        self.assertIsNone(self.stats.source_fps)
+        self.assertIsNone(self.stats.video_seconds)
+        self.assertIsNone(self.stats.realtime_speed)
+        summary = format_processing_summary(self.stats, None)
+        self.assertIn("every frame", summary)
+        self.assertEqual(summary.count("N/A"), 3)
         self.assertEqual([
             (int(row["frame_index"]), float(row["time_s"]))
             for row in self.observations
@@ -252,7 +344,7 @@ class VideoProcessTests(unittest.TestCase):
                 self.video.calculate_sample_time(5, fps, None)
 
     def test_bad_fps_is_rejected_before_sampling(self):
-        for fps in (None, float("nan"), float("inf")):
+        for fps in (None, 0, -1, float("nan"), float("inf")):
             self.cap.get.return_value = fps
             with self.subTest(fps=fps), self.assertRaisesRegex(
                 ValueError, "source FPS"
@@ -260,12 +352,21 @@ class VideoProcessTests(unittest.TestCase):
                 self.run_clip(2)
             self.cap.read.assert_not_called()
 
+    def test_invalid_target_rate_is_rejected_before_sampling(self):
+        for rate in (None, 0, -1, float("nan"), float("inf")):
+            with self.subTest(rate=rate), patch.object(
+                self.video, "DATA_RECORD_RATE", rate
+            ):
+                with self.assertRaisesRegex(ValueError, "DATA_RECORD_RATE"):
+                    self.run_clip(2)
+                self.cap.read.assert_not_called()
+
     def test_real_observer_records_missing_pose_in_same_run(self):
         (movement,) = self.run_clip(6, ShadowObserver((80, 120)))
         (row,) = self.analysis
         self.assertEqual(row["track_id"], movement["Track ID"])
-        self.assertEqual(row["frame_index"], "5")
-        self.assertEqual(row["time_s"], "0.5")
+        self.assertEqual(row["frame_index"], "4")
+        self.assertEqual(row["time_s"], "0.4")
         self.assertEqual(row["note"], "no_pose")
 
     def test_negative_gate_does_not_remove_a_person(self):
@@ -282,33 +383,38 @@ class VideoProcessTests(unittest.TestCase):
         self.assertEqual(self.analysis[0]["shoulder_state"], "inconsistent")
 
     def test_video_end_after_miss_and_unsampled_frame(self):
-        (row,) = self.run_clip(9)
-        self.assertEqual(row["Entry time"], "2")
-        self.assertEqual(row["Exit Time"], "9")
-        self.assertEqual(row["Last observed time"], "6")
+        (row,) = self.run_clip(8)
+        self.assertEqual(row["Entry time"], "1")
+        self.assertEqual(row["Exit Time"], "8")
+        self.assertEqual(row["Last observed time"], "5")
         self.assertEqual(row["Exit reason"], "video_end")
 
     def test_video_ends_while_person_is_visible(self):
-        (row,) = self.run_clip(6)
-        self.assertEqual(row["Last observed time"], "6")
-        self.assertEqual(row["Exit Time"], "6")
+        (row,) = self.run_clip(5)
+        self.assertEqual(row["Last observed time"], "5")
+        self.assertEqual(row["Exit Time"], "5")
         self.assertEqual(row["Exit reason"], "video_end")
 
     def test_user_stop_uses_current_frame_before_end_of_clip(self):
         self.video.cv2.waitKey.side_effect = [-1, -1, -1, ord("q")]
         (row,) = self.run_clip(12)
-        self.assertEqual(row["Exit Time"], "8")
-        self.assertEqual(row["Last observed time"], "6")
+        self.assertEqual(row["Exit Time"], "7")
+        self.assertEqual(row["Last observed time"], "5")
         self.assertEqual(row["Exit reason"], "user_stop")
-        self.assertEqual(self.cap.read.call_count, 8)
+        self.assertEqual(self.cap.read.call_count, 7)
+        self.assertEqual(self.stats.exit_reason, "user_stop")
+        self.assertEqual(self.stats.decoded_frames, 7)
+        self.assertEqual(self.stats.processed_frames, 4)
+        self.assertEqual(self.stats.skipped_frames, 3)
+        self.assertEqual(self.stats.video_seconds, 0.7)
         self.assertEqual(
-            [r["frame_index"] for r in self.crowd], ["1", "3", "5", "7"]
+            [r["frame_index"] for r in self.crowd], ["0", "2", "4", "6"]
         )
 
     def test_expired_track_is_not_written_again_at_video_end(self):
         (row,) = self.run_clip(12)
-        self.assertEqual(row["Last observed time"], "6")
-        self.assertEqual(row["Exit Time"], "10")
+        self.assertEqual(row["Last observed time"], "5")
+        self.assertEqual(row["Exit Time"], "9")
         self.assertEqual(row["Exit reason"], "expired")
 
     def test_video_end_skips_unconfirmed_tracks(self):
