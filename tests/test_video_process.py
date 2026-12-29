@@ -55,7 +55,7 @@ class VideoProcessTests(unittest.TestCase):
 
     def run_clip(
         self, frame_count, observer=None, pose_results=None, frame=None,
-        *, samples=None,
+        *, samples=None, estimate_pose_on_predictions=True, orientation=None,
     ):
         if frame is None:
             frame = np.zeros((120, 80, 3), dtype=np.uint8)
@@ -69,17 +69,21 @@ class VideoProcessTests(unittest.TestCase):
             empty = ([], [], [])
             samples = [person] * 3 + [empty] * frame_count
         self.detector.detect.side_effect = samples
-        pose = Mock()
-        pose.estimate_batch.return_value = pose_results or {}
+        self.pose = Mock()
+        self.pose.estimate_batch.side_effect = lambda frame, tracks: {
+            track.track_id: (pose_results or {}).get(track.track_id)
+            for track in tracks
+        }
         body = Mock()
-        body.estimate.return_value = None
+        body.estimate.return_value = orientation
 
         with TemporaryDirectory() as root:
             with CSVStorage(Path(root)) as storage:
                 self.stats = self.video.video_process(
                     self.cap, self.encoder, self.tracker, storage,
-                    self.detector, pose, body,
+                    self.detector, self.pose, body,
                     shadow_observer=observer,
+                    estimate_pose_on_predictions=estimate_pose_on_predictions,
                 )
 
             def rows(path):
@@ -411,12 +415,83 @@ class VideoProcessTests(unittest.TestCase):
                 self.cap.read.assert_not_called()
 
     def test_real_observer_records_missing_pose_in_same_run(self):
-        (movement,) = self.run_clip(6, ShadowObserver((80, 120)))
-        (row,) = self.analysis
+        (movement,) = self.run_clip(8, ShadowObserver((80, 120)))
+        row, prediction = self.analysis
         self.assertEqual(row["track_id"], movement["Track ID"])
         self.assertEqual(row["frame_index"], "4")
         self.assertEqual(row["time_s"], "0.4")
+        self.assertEqual(row["bbox_source"], "matched")
+        self.assertEqual(row["pose_status"], "no_pose")
         self.assertEqual(row["note"], "no_pose")
+        self.assertEqual(prediction["bbox_source"], "predicted")
+        self.assertEqual(prediction["pose_status"], "no_pose")
+
+    def test_pose_modes_keep_tracking_and_clear_skipped_predictions(self):
+        both = (
+            [[10, 20, 20, 80], [50, 20, 20, 80]], [0.9, 0.8],
+            [(20, 60), (60, 60)],
+        )
+        left = ([[10, 20, 20, 80]], [0.9], [(20, 60)])
+        samples = [both] * 3 + [left, ([], [], [])]
+        pose = {
+            "keypoints": np.ones((1, 17, 2)),
+            "confidence": np.zeros((1, 17)),
+        }
+        runs = {}
+        for enabled in (True, False):
+            self.tracker = Tracker(
+                NearestNeighborDistanceMetric("cosine", 0.7),
+                max_age_seconds=3, prediction_timeout_seconds=1,
+            )
+            with patch.object(self.video, "draw_pose_batch"):
+                movements = self.run_clip(
+                    10, ShadowObserver((80, 120)), {1: pose, 2: pose},
+                    samples=samples, estimate_pose_on_predictions=enabled,
+                    orientation={"pose_confidence": 0.9},
+                )
+            runs[enabled] = (movements, self.crowd, self.observations)
+            batches = [
+                [t.track_id for t in call.args[1]]
+                for call in self.pose.estimate_batch.call_args_list
+            ]
+            expected = [[1, 2]] * 3 if enabled else [[1, 2], [1]]
+            self.assertEqual(batches, expected)
+            self.assertEqual(len(self.analysis), 6)
+            self.assertEqual(self.crowd[-1]["Human Count"], "2")
+            self.assertEqual(self.crowd[-1]["detection_count"], "0")
+            for row in self.analysis:
+                predicted = (row["frame_index"] == "8" or (
+                    row["frame_index"] == "6" and row["track_id"] == "2"
+                ))
+                source = "predicted" if predicted else "matched"
+                self.assertEqual(row["bbox_source"], source)
+                skipped = predicted and not enabled
+                status = "skipped" if skipped else "detected"
+                self.assertEqual(row["pose_status"], status)
+                self.assertEqual(bool(row["keypoints_json"]), not skipped)
+                if skipped:
+                    self.assertEqual(row["shoulder_state"], "unknown")
+                    self.assertEqual(row["note"], "")
+                    self.assertEqual(row["error"], "")
+            if not enabled:
+                for track in self.tracker.tracks:
+                    self.assertIsNone(track.pose)
+                    self.assertIsNone(track.body_orientation)
+        self.assertEqual(runs[True], runs[False])
+
+    def test_estimator_distinguishes_empty_result_from_invalid_crop(self):
+        spec = importlib.util.find_spec("src.analysis.pose_estimate")
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"ultralytics": Mock()}):
+            spec.loader.exec_module(module)
+        estimator = module.PoseEstimator("fake.pt", "cpu")
+        frame = np.zeros((100, 100, 3), dtype=np.uint8)
+        outside = Mock(track_id=1, original_bbox=[120, 0, 140, 50])
+        inside = Mock(track_id=2, original_bbox=[10, 0, 30, 50])
+        estimator.model.return_value = [Mock(keypoints=None)]
+        results = estimator.estimate_batch(frame, [outside, inside])
+        self.assertEqual(results, {2: None})
+        self.assertEqual(len(estimator.model.call_args.args[0]), 1)
 
     def test_negative_gate_does_not_remove_a_person(self):
         observer = ShadowObserver((80, 120))

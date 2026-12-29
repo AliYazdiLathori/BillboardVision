@@ -17,6 +17,7 @@ ANALYSIS_COLUMNS = (
     "head_x_m", "head_y_m", "head_z_m", "head_source", "head_note",
     "shoulder_state", "shoulder_off_billboard_deg", "shoulder_reliability",
     "shoulder_separation_px", "shoulder_note", "keypoints_json", "note", "error",
+    "bbox_source", "pose_status",
 )
 
 

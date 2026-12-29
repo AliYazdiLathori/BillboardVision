@@ -107,6 +107,7 @@ def video_process(
     cap, encoder, tracker, storage, detector_obj, pose_estimator,
     body_orientation_estimator, shadow_observer=None,
     *, sampler: RecordingSampler | None = None,
+    estimate_pose_on_predictions: bool = True,
 ) -> ProcessingStats:
     preview_bounds = _preview_bounds() if SHOW_PROCESSING_OUTPUT else None
     if IS_CAM:
@@ -163,38 +164,30 @@ def video_process(
                 confirmed_count=confirmed_count,
             )
 
-        # Tracking and pose crops now share the decoded frame's pixel grid.
+        # Both box types use the tracker estimate. A match means there was
+        # also a detector measurement for this identity on this sample.
+        matched_ids = {track.track_id for track, _ in associations}
+        visible_ids = {track.track_id for track in humans_detected}
+        predicted_ids = visible_ids - matched_ids
+        pose_candidates = []
         for track in humans_detected:
             track.original_bbox = list(map(int, track.to_tlbr()))
-
-        pose_results = pose_estimator.estimate_batch(original_frame, humans_detected)
-
-        # Attach pose and calculate body orientation
-        for track in humans_detected:
-
-
             track.pose = None
             track.body_orientation = None
+            if estimate_pose_on_predictions or track.track_id in matched_ids:
+                pose_candidates.append(track)
 
-
-            if track.track_id not in pose_results:
+        pose_results = (
+            pose_estimator.estimate_batch(original_frame, pose_candidates)
+            if pose_candidates else {}
+        )
+        for track in pose_candidates:
+            track.pose = pose_results.get(track.track_id)
+            if track.pose is None:
                 continue
 
-
-            # Save pose
-            track.pose = pose_results[
-                track.track_id
-            ]
-
-
-            # Bounding box
-            bbox = track.original_bbox
-
-
-            # Estimate body orientation
             body_orientation = body_orientation_estimator.estimate(
-                track.pose,
-                bbox
+                track.pose, track.original_bbox
             )
 
             if body_orientation is not None:
@@ -215,7 +208,9 @@ def video_process(
         # Gate results are diagnostics only. Keep all tracks for later stages.
         if shadow_observer is not None:
             rows = shadow_observer.observe(
-                frame_index, sample_time_s, humans_detected, original_frame.shape
+                frame_index, sample_time_s, humans_detected, original_frame.shape,
+                predicted_ids=predicted_ids,
+                skipped_pose_ids=visible_ids - pose_results.keys(),
             )
             storage.save_analysis(rows)
 

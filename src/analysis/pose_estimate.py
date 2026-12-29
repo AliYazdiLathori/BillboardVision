@@ -30,6 +30,8 @@ class PoseEstimator:
                 List of confirmed Deep SORT tracks
 
         Returns:
+            One entry per crop sent to the model. A value of None means
+            no keypoints were returned. Skipped boxes have no entry.
             {
                 track_id:
                 {
@@ -110,22 +112,14 @@ class PoseEstimator:
 
 
         # Match results with tracks
-        for item, result in zip(
-            batch_data,
-            results
-        ):
-
-
+        for item, result in zip(batch_data, results, strict=True):
+            track_id = item["track_id"]
             if (
                 result.keypoints is None
                 or result.keypoints.xy.shape[0] == 0
             ):
+                pose_results[track_id] = None
                 continue
-
-
-
-            track_id = item["track_id"]
-
 
             x_offset, y_offset = item["offset"]
 

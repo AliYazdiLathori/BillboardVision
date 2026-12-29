@@ -45,6 +45,8 @@ class ShadowModeTests(unittest.TestCase):
             ) as file:
                 first, second = csv.DictReader(file)
             self.assertNotIn("run_id", first)
+            self.assertEqual(first["bbox_source"], "matched")
+            self.assertEqual(first["pose_status"], "detected")
             self.assertEqual(first["frame_index"], "0")
             self.assertEqual(second["frame_index"], "1")
             self.assertEqual(first["shoulder_state"], "consistent")

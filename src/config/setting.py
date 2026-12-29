@@ -39,6 +39,8 @@ POSE_CONFIG = {
     "MODEL_VERSION": "yolo26n-pose.pt",  # Change to yolov26, yolov9, etc.
     "DEVICE": "auto"              # Use "cpu" or GPU device ID (0, 1, etc.)
 }
+# Allow pose inference on visible tracks without a current detector match.
+ESTIMATE_POSE_ON_PREDICTIONS = True
 
 # Show individuals detected
 SHOW_PROCESSING_OUTPUT = True

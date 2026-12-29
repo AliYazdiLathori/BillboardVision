@@ -2,6 +2,7 @@
 
 import json
 import math
+from collections.abc import Set
 
 import numpy as np
 
@@ -49,7 +50,9 @@ class ShadowObserver:
         }
 
     def observe(
-        self, frame_index: int, time_s: float, tracks, frame_shape
+        self, frame_index: int, time_s: float, tracks, frame_shape, *,
+        predicted_ids: Set[int] = frozenset(),
+        skipped_pose_ids: Set[int] = frozenset(),
     ) -> list[dict]:
         """Use zero-based source frames and original-resolution pixels."""
         height, width = frame_shape[:2]
@@ -66,10 +69,14 @@ class ShadowObserver:
 
         rows = []
         for track in tracks:
+            predicted = track.track_id in predicted_ids
+            skipped = track.track_id in skipped_pose_ids
             row: dict = {
                 "frame_index": frame_index,
                 "time_s": time_s,
                 "track_id": track.track_id,
+                "bbox_source": "predicted" if predicted else "matched",
+                "pose_status": "skipped" if skipped else "no_pose",
                 "shoulder_state": "unknown",
             }
             try:
@@ -83,11 +90,14 @@ class ShadowObserver:
     def _evaluate(self, track, row: dict) -> None:
         bbox = track.original_bbox
         row["bbox_x1"], row["bbox_y1"], row["bbox_x2"], row["bbox_y2"] = bbox
+        if row["pose_status"] == "skipped":
+            return
         pose = track.pose
         if pose is None or len(pose["keypoints"]) == 0:
             row["note"] = "no_pose"
             return
 
+        row["pose_status"] = "detected"
         points = np.asarray(pose["keypoints"][0], dtype=float)
         confidence = np.asarray(pose["confidence"][0], dtype=float)
         if points.shape != (17, 2) or confidence.shape != (17,):

@@ -33,9 +33,10 @@ Preserve the following baseline alongside prototype work. Reserve evaluation foo
 
 ## 2 · Record when pose estimation uses a prediction
 
-- [ ] Add `ESTIMATE_POSE_ON_PREDICTIONS`, enabled by default, and record its value in run metadata. Switching it off should leave tracking, crowd counts and box display unchanged.
-- [ ] In `analysis.csv`, distinguish `bbox_source` values `matched` and `predicted`. Record `pose_status` as `detected`, `no_pose` or `skipped`. Keep `observation.csv` limited to detector measurements.
-- [ ] Test both modes on the same sequence, including a frame with no detections. Check that skipped crops never reuse an earlier pose. A returned pose alone does not establish keypoint accuracy or identity.
+- [x] Add `ESTIMATE_POSE_ON_PREDICTIONS`, enabled by default, and record its value in run metadata. Switching it off keeps tracking, crowd counts and box display active.
+- [x] In `analysis.csv`, mark a tracked box as `matched` when the detector supplied a measurement on this sample and `predicted` otherwise. Keep `observation.csv` limited to detector measurements.
+- [x] Record `pose_status` as `detected` when the model returns keypoints, `no_pose` when it returns none, or `skipped` when the setting or an invalid crop prevents inference. A returned pose alone does not establish keypoint accuracy or identity.
+- [x] Test both modes on the same synthetic sequence, including a frame with no detections. Verify that skipped tracks lose old poses and body orientations and that counts, movements and observations remain identical.
 
 ## 3 · Complete the low-cost checks in shadow mode
 

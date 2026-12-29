@@ -13,6 +13,7 @@ from src.analysis.body_orientation import BodyOrientationEstimator
 from src.analysis.pose_estimate import PoseEstimator
 from src.config.setting import (
     DATA_RECORD_RATE,
+    ESTIMATE_POSE_ON_PREDICTIONS,
     MIN_CONF,
     POSE_CONFIG,
     TRACK_MAX_AGE,
@@ -90,7 +91,10 @@ def main():
         metadata = {
             "video": str(source),
             "is_camera": is_cam,
-            "analysis": shadow_observer.metadata,
+            "analysis": {
+                **shadow_observer.metadata,
+                "estimate_pose_on_predictions": ESTIMATE_POSE_ON_PREDICTIONS,
+            },
             "detector": model_path.name,
             "pose_model": pose_path.name,
             "detection": {
@@ -132,6 +136,7 @@ def main():
             body_orientation_estimator=body_orientation,
             shadow_observer=shadow_observer,
             sampler=sampler,
+            estimate_pose_on_predictions=ESTIMATE_POSE_ON_PREDICTIONS,
         )
 
         end_time = time.time()
