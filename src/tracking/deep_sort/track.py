@@ -35,9 +35,8 @@ class Track:
         Number of consecutive detections before the track is confirmed. The
         track state is set to `Deleted` if a miss occurs within the first
         `n_init` frames.
-    max_age : int
-        The maximum number of consecutive misses before the track state is
-        set to `Deleted`.
+    sample_time_s : float
+        Elapsed recording or camera time of the first measurement.
     feature : Optional[ndarray]
         Feature vector of the detection this track originates from. If not None,
         this feature is added to the `features` cache.
@@ -64,8 +63,10 @@ class Track:
 
     """
 
-    def __init__(self, mean, covariance, track_id, entry_time, position, n_init, 
-        max_age, feature=None):
+    def __init__(
+        self, mean, covariance, track_id, entry_time, position, n_init,
+        *, sample_time_s: float, feature=None,
+    ):
         self.mean = mean
         self.covariance = covariance
         self.track_id = track_id
@@ -79,7 +80,6 @@ class Track:
             self.features.append(feature)
 
         self._n_init = n_init
-        self._max_age = max_age
 
         # Movement trails, recorded by centroids
         self.positions = [position]
@@ -87,6 +87,8 @@ class Track:
         # One-based source frames for files, datetimes for a live camera.
         self.entry_time = entry_time
         self.last_observed_time = entry_time
+        # Use the sample clock for deadlines, independently of CSV timestamps.
+        self.last_observed_s = sample_time_s
         self.exit_time = None
         self.exit_reason = None
 
@@ -145,7 +147,7 @@ class Track:
         self.age += 1
         self.time_since_update += 1
 
-    def update(self, kf, detection, observation_time):
+    def update(self, kf, detection, observation_time, *, sample_time_s: float):
         """Perform Kalman filter measurement update step and update the feature
         cache.
 
@@ -157,6 +159,8 @@ class Track:
             The associated detection.
         observation_time : int or datetime
             Source frame number or camera time of the matched detection.
+        sample_time_s : float
+            Elapsed seconds at the matched detection.
 
         """
         self.mean, self.covariance = kf.update(
@@ -164,19 +168,29 @@ class Track:
         self.features.append(detection.feature)
         self.positions.append(detection.centroid)
         self.last_observed_time = observation_time
+        self.last_observed_s = sample_time_s
 
         self.hits += 1
         self.time_since_update = 0
         if self.state == TrackState.Tentative and self.hits >= self._n_init:
             self.state = TrackState.Confirmed
 
+    def observed_within(self, sample_time_s: float, timeout_s: float) -> bool:
+        """Tolerate a nanosecond of timestamp rounding at the deadline."""
+        if timeout_s == 0:
+            return self.time_since_update == 0
+        return sample_time_s <= self.last_observed_s + timeout_s + 1e-9
+
+    def mark_expired(self, exit_time):
+        """Finalize a confirmed track before matching a late sample."""
+        self.state = TrackState.Recorded
+        self.exit_time = exit_time
+        self.exit_reason = "expired"
+
     def mark_missed(self):
-        """Mark this track as missed (no association at the current time step).
-        """
+        """Tentative tracks still require consecutive detections."""
         if self.state == TrackState.Tentative:
             self.state = TrackState.Deleted
-        elif self.time_since_update > self._max_age:
-            self.state = TrackState.Recorded
 
     def is_tentative(self):
         """Returns True if this track is tentative (unconfirmed).

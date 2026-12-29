@@ -59,5 +59,6 @@ SD_CHECK = False
 SHOW_TRACKING_ID = True
 # Threshold for human detection minumun confindence
 MIN_CONF = 0.2
-# Tracker max missing age before removing (seconds)
-TRACK_MAX_AGE = 3
+# Seconds since the last matched detection, inclusive of each deadline.
+TRACK_MAX_AGE = 3.0  # Keep a confirmed identity eligible for matching.
+TRACK_PREDICTION_TIMEOUT = 1.0  # Show a predicted position during short gaps.

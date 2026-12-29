@@ -1,5 +1,4 @@
 import datetime
-import math
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -17,6 +16,7 @@ from src.config.setting import (
     MIN_CONF,
     POSE_CONFIG,
     TRACK_MAX_AGE,
+    TRACK_PREDICTION_TIMEOUT,
     VIDEO_CONFIG,
     YOLO_CONFIG,
 )
@@ -58,11 +58,8 @@ def main():
             raise ValueError(f"Cannot open video source: {source}")
 
         sampler = None
-        if is_cam:
-            sample_rate = VIDEO_CONFIG["CAM_APPROX_FPS"]
-        else:
+        if not is_cam:
             sampler = RecordingSampler(cap.get(cv2.CAP_PROP_FPS), DATA_RECORD_RATE)
-            sample_rate = sampler.sample_rate
 
         device = resolve_device(YOLO_CONFIG.get("DEVICE", "cpu"))
         pose_device = resolve_device(POSE_CONFIG.get("DEVICE", "cpu"))
@@ -82,8 +79,10 @@ def main():
         metric = nn_matching.NearestNeighborDistanceMetric(
             "cosine", max_cosine_distance, nn_budget
         )
-        # Deep SORT's matching cascade requires an integer sample count.
-        tracker = Tracker(metric, max_age=math.ceil(sample_rate * TRACK_MAX_AGE))
+        tracker = Tracker(
+            metric, max_age_seconds=TRACK_MAX_AGE,
+            prediction_timeout_seconds=TRACK_PREDICTION_TIMEOUT,
+        )
 
         frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -103,6 +102,7 @@ def main():
             "tracking": {
                 "encoder": encoder_path.name,
                 "max_age_seconds": TRACK_MAX_AGE,
+                "prediction_timeout_seconds": TRACK_PREDICTION_TIMEOUT,
                 "max_cosine_distance": max_cosine_distance,
                 "nn_budget": nn_budget,
             },
@@ -111,9 +111,11 @@ def main():
                 "frame_height": frame_height,
                 "sampling_mode": "every_frame" if is_cam else "timestamp",
                 "target_sampling_rate": None if is_cam else DATA_RECORD_RATE,
-                "sampling_rate": None if is_cam else sample_rate,
-                "source_fps": sampler.source_fps if sampler is not None else None,
-                "camera_approx_fps": sample_rate if is_cam else None,
+                "sampling_rate": sampler.sample_rate if sampler else None,
+                "source_fps": sampler.source_fps if sampler else None,
+                "camera_approx_fps": (
+                    VIDEO_CONFIG.get("CAM_APPROX_FPS") if is_cam else None
+                ),
             },
         }
         storage = resources.enter_context(

@@ -1,5 +1,7 @@
 # vim: expandtab:ts=4:sw=4
 from __future__ import absolute_import
+import math
+
 import numpy as np
 from . import kalman_filter
 from . import linear_assignment
@@ -16,8 +18,10 @@ class Tracker:
     ----------
     metric : nn_matching.NearestNeighborDistanceMetric
         A distance metric for measurement-to-track association.
-    max_age : int
-        Maximum number of missed misses before a track is deleted.
+    max_age_seconds : float
+        Maximum time since a confirmed track's last detection for matching.
+    prediction_timeout_seconds : float
+        Maximum time to display a confirmed track without a current detection.
     n_init : int
         Number of consecutive detections before the track is confirmed. The
         track state is set to `Deleted` if a miss occurs within the first
@@ -27,8 +31,6 @@ class Tracker:
     ----------
     metric : nn_matching.NearestNeighborDistanceMetric
         The distance metric used for measurement to track association.
-    max_age : int
-        Maximum number of missed misses before a track is deleted.
     n_init : int
         Number of frames that a track remains in initialization phase.
     kf : kalman_filter.KalmanFilter
@@ -38,10 +40,20 @@ class Tracker:
 
     """
 
-    def __init__(self, metric, max_iou_distance=0.7, max_age=30, n_init=3):
+    def __init__(
+        self, metric, max_iou_distance=0.7, *, max_age_seconds: float,
+        prediction_timeout_seconds: float, n_init=3,
+    ):
+        if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
+            raise ValueError("TRACK_MAX_AGE must be positive and finite")
+        if not 0 <= prediction_timeout_seconds <= max_age_seconds:
+            raise ValueError(
+                "TRACK_PREDICTION_TIMEOUT must be between 0 and TRACK_MAX_AGE"
+            )
         self.metric = metric
         self.max_iou_distance = max_iou_distance
-        self.max_age = max_age
+        self.max_age_seconds = max_age_seconds
+        self.prediction_timeout_seconds = prediction_timeout_seconds
         self.n_init = n_init
 
         self.kf = kalman_filter.KalmanFilter()
@@ -57,7 +69,7 @@ class Tracker:
             track.predict(self.kf)
 
     def update(
-        self, detections: list[Detection], time
+        self, detections: list[Detection], time, *, sample_time_s: float
     ) -> tuple[list[Track], list[tuple[Track, Detection]]]:
         """Perform measurement update and track management.
 
@@ -67,6 +79,8 @@ class Tracker:
             A list of detections at the current time step.
         time : int or datetime
             Source frame number or camera time of this sample.
+        sample_time_s : float
+            Elapsed recording time or monotonic camera time in seconds.
 
         Returns
         -------
@@ -77,28 +91,32 @@ class Tracker:
             Tracks are mutable. Read their state before the next prediction.
 
         """
-        # Run matching cascade.
+        # A late detection must not revive an expired identity, even if
+        # this is the first sample after a long pause in capture.
+        expired = []
+        for track in self.tracks:
+            if track.is_confirmed() and not track.observed_within(
+                sample_time_s, self.max_age_seconds
+            ):
+                track.mark_expired(time)
+                expired.append(track)
+        self.tracks = [t for t in self.tracks if not t.is_recorded()]
+
         matches, unmatched_tracks, unmatched_detections = self._match(detections)
 
         associations = []
         for track_idx, detection_idx in matches:
             track = self.tracks[track_idx]
             detection = detections[detection_idx]
-            track.update(self.kf, detection, time)
+            track.update(self.kf, detection, time, sample_time_s=sample_time_s)
             associations.append((track, detection))
         for track_idx in unmatched_tracks:
             self.tracks[track_idx].mark_missed()
         for detection_idx in unmatched_detections:
             detection = detections[detection_idx]
-            track = self._initiate_track(detection, time)
+            track = self._initiate_track(detection, time, sample_time_s)
             associations.append((track, detection))
-        expired = []
-        for t in self.tracks:
-            if t.is_recorded():
-                t.exit_time = time
-                t.exit_reason = "expired"
-                expired.append(t)
-        self.tracks = [t for t in self.tracks if not t.is_deleted() and not t.is_recorded()]
+        self.tracks = [t for t in self.tracks if not t.is_deleted()]
 
         # Update distance metric.
         active_targets = [t.track_id for t in self.tracks if t.is_confirmed()]
@@ -135,7 +153,7 @@ class Tracker:
         # Associate confirmed tracks using appearance features.
         matches_a, unmatched_tracks_a, unmatched_detections = \
             linear_assignment.matching_cascade(
-                gated_metric, self.metric.matching_threshold, self.max_age,
+                gated_metric, self.metric.matching_threshold,
                 self.tracks, detections, confirmed_tracks)
 
         # Associate remaining tracks together with unconfirmed tracks using IOU.
@@ -154,11 +172,14 @@ class Tracker:
         unmatched_tracks = list(set(unmatched_tracks_a + unmatched_tracks_b))
         return matches, unmatched_tracks, unmatched_detections
 
-    def _initiate_track(self, detection: Detection, time) -> Track:
+    def _initiate_track(
+        self, detection: Detection, time, sample_time_s: float
+    ) -> Track:
         mean, covariance = self.kf.initiate(detection.to_xyah())
         track = Track(
             mean, covariance, self._next_id, time, detection.centroid,
-            self.n_init, self.max_age, detection.feature,
+            self.n_init, sample_time_s=sample_time_s,
+            feature=detection.feature,
         )
         self.tracks.append(track)
         self._next_id += 1

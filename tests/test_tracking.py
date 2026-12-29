@@ -11,9 +11,11 @@ class TrackingTests(unittest.TestCase):
         self.detector = Mock()
         self.encoder = Mock(return_value=[[1.0, 0.0]])
         metric = NearestNeighborDistanceMetric("cosine", 0.7)
-        self.tracker = Tracker(metric, max_age=3, n_init=3)
+        self.tracker = Tracker(
+            metric, max_age_seconds=3, prediction_timeout_seconds=1, n_init=3
+        )
 
-    def sample(self, time, score=None):
+    def sample(self, time, score=None, *, sample_time_s=None):
         if score is None:
             self.detector.detect.return_value = ([], [], [])
         else:
@@ -21,7 +23,8 @@ class TrackingTests(unittest.TestCase):
                 [[10, 20, 40, 80]], [score], [(30, 60)]
             )
         return detect_human(
-            self.detector, None, self.encoder, self.tracker, time
+            self.detector, None, self.encoder, self.tracker, time,
+            sample_time_s=time if sample_time_s is None else sample_time_s,
         )
 
     def confirm_person(self):
@@ -36,14 +39,15 @@ class TrackingTests(unittest.TestCase):
         self.tracker.update.return_value = ([], [])
         self.assertEqual(self.sample(12), ([], [], []))
         self.assertEqual(
-            self.tracker.mock_calls, [call.predict(), call.update([], 12)]
+            self.tracker.mock_calls,
+            [call.predict(), call.update([], 12, sample_time_s=12)]
         )
         self.encoder.assert_not_called()
 
     def test_no_boxes_from_detector_counts_as_a_miss(self):
         person = self.confirm_person()
         self.encoder.reset_mock()
-        self.assertEqual(self.sample(4), ([], [], []))
+        self.assertEqual(self.sample(4), ([person], [], []))
         self.encoder.assert_not_called()
         self.assertEqual(person.time_since_update, 1)
 
@@ -54,7 +58,9 @@ class TrackingTests(unittest.TestCase):
         self.encoder.return_value = [[1.0, 0.0], [0.0, 1.0]]
         tracker = Mock(tracks=[])
         tracker.update.return_value = ([], [])
-        detect_human(self.detector, None, self.encoder, tracker, 1)
+        detect_human(
+            self.detector, None, self.encoder, tracker, 1, sample_time_s=0
+        )
         self.assertEqual(self.encoder.call_args.args[1].tolist(), boxes)
         detections, _ = tracker.update.call_args.args
         self.assertEqual([d.tlwh.tolist() for d in detections], boxes)
@@ -85,7 +91,10 @@ class TrackingTests(unittest.TestCase):
         )
         self.encoder.return_value = [[1.0, 0.0], [0.0, 1.0]]
         for time in (1, 2, 3):
-            detect_human(self.detector, None, self.encoder, self.tracker, time)
+            detect_human(
+                self.detector, None, self.encoder, self.tracker, time,
+                sample_time_s=time,
+            )
         left, right = self.tracker.tracks
         self.assertTrue(left.is_confirmed() and right.is_confirmed())
 
@@ -97,7 +106,7 @@ class TrackingTests(unittest.TestCase):
         )
         self.encoder.return_value = [[0.0, 1.0], [1.0, 0.0]]
         _, _, pairs = detect_human(
-            self.detector, None, self.encoder, self.tracker, 4
+            self.detector, None, self.encoder, self.tracker, 4, sample_time_s=4
         )
         self.assertEqual(len(pairs), 2)
         measurements = {
@@ -117,7 +126,7 @@ class TrackingTests(unittest.TestCase):
         )
         self.encoder.return_value = [[0.0, 1.0], [1.0, 0.0]]
         visible, expired, pairs = detect_human(
-            self.detector, None, self.encoder, self.tracker, 4
+            self.detector, None, self.encoder, self.tracker, 4, sample_time_s=4
         )
         self.assertEqual(visible, [existing])
         self.assertEqual(expired, [])
@@ -129,7 +138,7 @@ class TrackingTests(unittest.TestCase):
         )
 
     def test_only_matched_detections_advance_last_observed_time(self):
-        self.sample(10, 0.9)
+        self.sample(10, 0.9, sample_time_s=1.0)
         (person,) = self.tracker.tracks
         self.assertEqual(person.entry_time, 10)
         self.assertEqual(person.last_observed_time, 10)
@@ -137,21 +146,23 @@ class TrackingTests(unittest.TestCase):
         self.assertIsNone(person.exit_reason)
 
         for time in (15, 20):
-            self.sample(time, 0.9)
+            self.sample(time, 0.9, sample_time_s=time / 10)
             self.assertEqual(person.last_observed_time, time)
 
-        self.sample(25)
+        self.sample(25, sample_time_s=2.5)
         self.assertEqual(person.last_observed_time, 20)
-        self.sample(30, 0.9)
+        self.assertEqual(person.last_observed_s, 2.0)
+        self.sample(30, 0.9, sample_time_s=3.0)
+        self.assertEqual(person.last_observed_s, 3.0)
         self.assertEqual(self.tracker.tracks, [person])
         self.assertEqual(person.entry_time, 10)
         self.assertEqual(person.last_observed_time, 30)
         self.assertIsNone(person.exit_time)
         self.assertIsNone(person.exit_reason)
 
-    def test_brief_gap_hides_predictions_then_reacquires_person(self):
+    def test_brief_gap_keeps_prediction_then_reacquires_person(self):
         person = self.confirm_person()
-        self.assertEqual(self.sample(4), ([], [], []))
+        self.assertEqual(self.sample(4), ([person], [], []))
         self.assertEqual(self.tracker.tracks, [person])
         self.assertEqual(person.time_since_update, 1)
         visible, expired, pairs = self.sample(5, 0.8)
@@ -166,7 +177,8 @@ class TrackingTests(unittest.TestCase):
     def test_confirmed_track_expires_once_after_max_age(self):
         person = self.confirm_person()
         for time in (4, 5, 6):
-            self.assertEqual(self.sample(time), ([], [], []))
+            expected = [person] if time == 4 else []
+            self.assertEqual(self.sample(time), (expected, [], []))
             self.assertEqual(self.tracker.tracks, [person])
             self.assertEqual(person.time_since_update, time - 3)
 
@@ -177,6 +189,83 @@ class TrackingTests(unittest.TestCase):
         self.assertEqual(self.tracker.tracks, [])
         self.assertEqual(self.sample(8), ([], [], []))
 
+    def test_many_misses_keep_history_and_allow_matching_at_deadline(self):
+        person = self.confirm_person()
+        for step in range(1, 30):
+            visible, expired, pairs = self.sample(
+                3 + step, sample_time_s=3 + step / 10
+            )
+            self.assertEqual(visible, [person] if step <= 10 else [])
+            self.assertEqual((expired, pairs), ([], []))
+        self.assertEqual(len(person.positions), 3)
+        self.assertEqual(person.last_observed_s, 3)
+        visible, expired, pairs = self.sample(33, 0.9, sample_time_s=6.0)
+        self.assertEqual((visible, expired), ([person], []))
+        self.assertIs(pairs[0][0], person)
+        self.assertEqual(len(person.positions), 4)
+        self.assertEqual(
+            self.sample(34, sample_time_s=7.0), ([person], [], [])
+        )
+        self.assertEqual(self.sample(35, sample_time_s=7.0001), ([], [], []))
+
+    def test_long_pause_expires_before_matching_the_same_detection(self):
+        person = self.confirm_person()
+        visible, expired, pairs = self.sample(4, 0.9, sample_time_s=6.0001)
+        self.assertEqual((visible, expired), ([], [person]))
+        self.assertEqual(person.exit_time, 4)
+        self.assertEqual(person.last_observed_time, 3)
+        self.assertNotIn(person.track_id, self.tracker.metric.samples)
+        ((new, _),) = pairs
+        self.assertNotEqual(new.track_id, person.track_id)
+        self.assertTrue(new.is_tentative())
+        self.assertEqual(self.tracker.tracks, [new])
+
+    def test_zero_timeout_hides_predictions_but_keeps_identity(self):
+        self.tracker = Tracker(
+            self.tracker.metric, max_age_seconds=2.5,
+            prediction_timeout_seconds=0,
+        )
+        person = self.confirm_person()
+        # A zero timeout disables predictions even on a repeated timestamp.
+        self.assertEqual(self.sample(4, sample_time_s=3.0), ([], [], []))
+        self.assertEqual(self.tracker.tracks, [person])
+        self.assertEqual(self.sample(5, sample_time_s=5.6), ([], [person], []))
+
+    def test_recent_track_has_matching_priority_after_a_gap(self):
+        # Identical boxes make both tracks plausible. Distinct appearance
+        # features let us update only the second track before the tie.
+        box = [10, 20, 40, 80]
+        self.detector.detect.return_value = (
+            [box, box], [0.9, 0.9], [(30, 60), (30, 60)]
+        )
+        self.encoder.return_value = [[1.0, 0.0], [0.0, 1.0]]
+        for i in range(3):
+            detect_human(
+                self.detector, None, self.encoder, self.tracker, i + 1,
+                sample_time_s=i / 10,
+            )
+        older, recent = self.tracker.tracks
+        self.encoder.return_value = [[0.0, 1.0]]
+        self.sample(4, 0.9, sample_time_s=0.3)
+        self.assertEqual(older.time_since_update, 1)
+        self.encoder.return_value = [[1.0, 1.0]]
+        _, _, pairs = self.sample(5, 0.9, sample_time_s=0.4)
+        self.assertIs(pairs[0][0], recent)
+
+    def test_invalid_timeouts_are_rejected(self):
+        for age, timeout in (
+            (0, 0), (-1, 0), (float("inf"), 1), (float("nan"), 1),
+            (3, -1), (3, 4), (3, float("inf")), (3, float("nan")),
+        ):
+            with (
+                self.subTest(age=age, timeout=timeout),
+                self.assertRaises(ValueError),
+            ):
+                Tracker(
+                    self.tracker.metric, max_age_seconds=age,
+                    prediction_timeout_seconds=timeout,
+                )
+
     def test_expiry_timing_is_independent_of_other_pedestrians(self):
         person = self.confirm_person()
         # A second person appears far away with a different appearance.
@@ -186,8 +275,10 @@ class TrackingTests(unittest.TestCase):
         self.encoder.return_value = [[0.0, 1.0]]
         for time in (4, 5, 6, 7):
             visible, expired, pairs = detect_human(
-                self.detector, None, self.encoder, self.tracker, time
+                self.detector, None, self.encoder, self.tracker, time,
+                sample_time_s=time,
             )
+            self.assertEqual(person in visible, time == 4)
             self.assertEqual(expired, [person] if time == 7 else [])
             ((observed, detection),) = pairs
             self.assertIsNot(observed, person)

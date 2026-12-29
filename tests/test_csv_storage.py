@@ -207,6 +207,7 @@ class PipelineStorageTests(unittest.TestCase):
             VIDEO_CONFIG={"VIDEO_CAP": "clip.mp4", "IS_CAM": False,
                           "START_TIME": datetime(2026, 12, 23)},
             TRACK_MAX_AGE=3,
+            TRACK_PREDICTION_TIMEOUT=1,
         )
         project = Path(__file__).resolve().parents[1]
         script = project / "scripts" / "run_pipeline.py"
@@ -325,18 +326,30 @@ class PipelineStorageTests(unittest.TestCase):
         header, info = read_csv(storage.video_info_file_path)
         self.assertEqual(info[header.index("Data Record Frame")], "")
         self.assertEqual(float(info[header.index("Video FPS")]), 24)
-        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 15)
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs, {
+            "max_age_seconds": 3, "prediction_timeout_seconds": 1,
+        })
 
-    def test_slow_video_caps_sampling_rate_for_metadata_and_tracker(self):
+    def test_slow_video_caps_sampling_without_changing_track_timeouts(self):
         self.cap.get.return_value = 2.5
         self.pipeline.main()
         storage = self.pipeline.video_process.call_args.args[3]
         processing = json.loads(storage.metadata_path.read_text())["processing"]
         self.assertEqual(processing["target_sampling_rate"], 5)
         self.assertEqual(processing["sampling_rate"], 2.5)
-        self.assertEqual(self.pipeline.Tracker.call_args.kwargs["max_age"], 8)
+        kwargs = self.pipeline.Tracker.call_args.kwargs
+        self.assertEqual(kwargs["max_age_seconds"], 3)
         header, info = read_csv(storage.video_info_file_path)
         self.assertEqual(info[header.index("Data Record Frame")], "1")
+
+    def test_camera_does_not_require_a_frame_rate_for_tracking(self):
+        self.pipeline.VIDEO_CONFIG.update(IS_CAM=True, VIDEO_CAP=0)
+        self.pipeline.main()
+        kwargs = self.pipeline.video_process.call_args.kwargs
+        self.assertIsNone(kwargs["sampler"])
+        self.assertEqual(self.pipeline.Tracker.call_args.kwargs, {
+            "max_age_seconds": 3, "prediction_timeout_seconds": 1,
+        })
 
     def test_encoder_failure_preserves_existing_run(self):
         with CSVStorage(self.root) as prior:
@@ -387,6 +400,7 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertEqual(meta["processing"]["source_fps"], 30)
         self.assertEqual(meta["processing"]["target_sampling_rate"], 5)
         self.assertEqual(meta["tracking"]["max_age_seconds"], 3)
+        self.assertEqual(meta["tracking"]["prediction_timeout_seconds"], 1)
         self.assertEqual(meta["analysis"]["frame_size"], [1920, 1080])
         self.assertEqual(meta["processing"]["frame_width"], 1920)
         self.assertEqual(meta["processing"]["frame_height"], 1080)

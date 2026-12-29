@@ -77,7 +77,7 @@ def min_cost_matching(
 
 
 def matching_cascade(
-        distance_metric, max_distance, cascade_depth, tracks, detections,
+        distance_metric, max_distance, tracks, detections,
         track_indices=None, detection_indices=None):
     """Run matching cascade.
 
@@ -92,8 +92,6 @@ def matching_cascade(
     max_distance : float
         Gating threshold. Associations with cost larger than this value are
         disregarded.
-    cascade_depth: int
-        The cascade depth, should be se to the maximum track age.
     tracks : List[track.Track]
         A list of predicted tracks at the current time step.
     detections : List[detection.Detection]
@@ -122,21 +120,19 @@ def matching_cascade(
 
     unmatched_detections = detection_indices
     matches = []
-    for level in range(cascade_depth):
+    # Expiry is handled in seconds before matching. Keep Deep SORT's
+    # most-recent-first order across all remaining sample ages.
+    by_age = {}
+    for k in track_indices:
+        by_age.setdefault(tracks[k].time_since_update, []).append(k)
+    for age in sorted(by_age):
         if len(unmatched_detections) == 0:  # No detections left
             break
-
-        track_indices_l = [
-            k for k in track_indices
-            if tracks[k].time_since_update == 1 + level
-        ]
-        if len(track_indices_l) == 0:  # Nothing to match at this level
-            continue
 
         matches_l, _, unmatched_detections = \
             min_cost_matching(
                 distance_metric, max_distance, tracks, detections,
-                track_indices_l, unmatched_detections)
+                by_age[age], unmatched_detections)
         matches += matches_l
     unmatched_tracks = list(set(track_indices) - set(k for k, _ in matches))
     return matches, unmatched_tracks, unmatched_detections

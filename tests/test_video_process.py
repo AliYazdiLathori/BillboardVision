@@ -49,7 +49,8 @@ class VideoProcessTests(unittest.TestCase):
         # 10 FPS at 5 samples/s selects zero-based indices 0, 2, 4, ...
         self.cap.get.return_value = 10
         self.tracker = Tracker(
-            NearestNeighborDistanceMetric("cosine", 0.7), max_age=1
+            NearestNeighborDistanceMetric("cosine", 0.7),
+            max_age_seconds=0.2, prediction_timeout_seconds=0.2,
         )
 
     def run_clip(
@@ -337,6 +338,54 @@ class VideoProcessTests(unittest.TestCase):
             (int(row["frame_index"]), float(row["time_s"]))
             for row in self.crowd
         ], samples)
+
+    def test_irregular_camera_gaps_use_monotonic_time_and_keep_dates(self):
+        self.tracker = Tracker(
+            NearestNeighborDistanceMetric("cosine", 0.7),
+            max_age_seconds=3, prediction_timeout_seconds=1,
+        )
+        person = ([[10, 20, 40, 80]], [0.9], [(30, 60)])
+        empty = ([], [], [])
+        # Confirm at 0.5 s, predict through 1.5 s, expire just after 3.5 s.
+        elapsed = [0, 0.1, 0.5, 1.5, 1.51, 3.5, 3.51]
+        dates = [datetime(2026, 12, 23, 12, 0, s) for s in range(8)]
+        clock = Mock()
+        clock.monotonic.side_effect = [100] + [100 + t for t in elapsed]
+        clock.perf_counter.side_effect = [0, 4]
+        with (
+            patch.object(self.video, "IS_CAM", True),
+            patch.object(self.video, "time", clock),
+            patch.object(self.video, "datetime") as wall_clock,
+        ):
+            wall_clock.datetime.now.side_effect = dates
+            (movement,) = self.run_clip(
+                len(elapsed), samples=[person] * 3 + [empty] * 3 + [person]
+            )
+        self.assertEqual(
+            [int(r["Human Count"]) for r in self.crowd], [0, 0, 1, 1, 0, 0, 0]
+        )
+        self.assertEqual(self.crowd[3]["detection_count"], "0")
+        self.assertEqual(self.crowd[3]["confirmed_count"], "0")
+        self.assertEqual(
+            [r["track_id"] for r in self.observations], ["1", "1", "1", "2"]
+        )
+        self.assertEqual(movement["Last observed time"], str(dates[2]))
+        self.assertEqual(movement["Exit Time"], str(dates[6]))
+        self.assertEqual(movement["Exit reason"], "expired")
+
+    def test_recording_uses_actual_time_at_fractional_fps(self):
+        self.tracker = Tracker(
+            NearestNeighborDistanceMetric("cosine", 0.7),
+            max_age_seconds=3, prediction_timeout_seconds=1,
+        )
+        self.cap.get.return_value = 29.994569427415378
+        (movement,) = self.run_clip(110)
+        # 30 and 90 frames are slightly longer than 1 and 3 seconds.
+        self.assertEqual(self.crowd[6]["Human Count"], "1")
+        self.assertEqual(self.crowd[7]["Human Count"], "0")
+        self.assertEqual(movement["Last observed time"], "13")
+        self.assertEqual(movement["Exit Time"], "103")
+        self.assertEqual(movement["Exit reason"], "expired")
 
     def test_sample_time_requires_a_clock_or_valid_frame_rate(self):
         for fps in (None, 0.0, -1.0, float("nan"), float("inf")):
