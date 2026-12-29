@@ -142,7 +142,8 @@ def video_process(
         record_time = datetime.datetime.now() if IS_CAM else frame_count
 
         humans_detected, expired, associations = detect_human(
-            detector_obj, original_frame, encoder, tracker, record_time
+            detector_obj, original_frame, encoder, tracker, record_time,
+            sample_time_s=sample_time_s,
         )
         human_count = len(humans_detected)
         if DATA_RECORD:
