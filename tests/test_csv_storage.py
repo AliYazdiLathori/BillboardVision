@@ -202,6 +202,7 @@ class PipelineStorageTests(unittest.TestCase):
         )}
         modules["src.config.setting"] = Mock(
             DATA_RECORD_RATE=5, MIN_CONF=0.25,
+            ESTIMATE_POSE_ON_PREDICTIONS=True,
             POSE_CONFIG={"MODEL_VERSION": "pose.pt"},
             YOLO_CONFIG={"MODEL_VERSION": "det.pt"},
             VIDEO_CONFIG={"VIDEO_CAP": "clip.mp4", "IS_CAM": False,
@@ -402,6 +403,7 @@ class PipelineStorageTests(unittest.TestCase):
         self.assertEqual(meta["tracking"]["max_age_seconds"], 3)
         self.assertEqual(meta["tracking"]["prediction_timeout_seconds"], 1)
         self.assertEqual(meta["analysis"]["frame_size"], [1920, 1080])
+        self.assertIs(meta["analysis"]["estimate_pose_on_predictions"], True)
         self.assertEqual(meta["processing"]["frame_width"], 1920)
         self.assertEqual(meta["processing"]["frame_height"], 1080)
         self.assertTrue(storage.analysis_file_path.is_file())
@@ -409,3 +411,14 @@ class PipelineStorageTests(unittest.TestCase):
         header, info = read_csv(storage.video_info_file_path)
         self.assertEqual(info[header.index("Frame Size")], "1920")
         self.assertEqual(info[header.index("Data Record Frame")], "6")
+
+    def test_disabled_pose_predictions_reach_processor_and_metadata(self):
+        self.pipeline.ESTIMATE_POSE_ON_PREDICTIONS = False
+        self.pipeline.main()
+        call = self.pipeline.video_process.call_args
+        self.assertIs(call.kwargs["estimate_pose_on_predictions"], False)
+        metadata = json.loads(call.args[3].metadata_path.read_text())
+        analysis = metadata["analysis"]
+        self.assertIs(analysis["estimate_pose_on_predictions"], False)
+        (header,) = read_csv(call.args[3].analysis_file_path)
+        self.assertEqual(header[-2:], ["bbox_source", "pose_status"])
